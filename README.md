@@ -17,13 +17,32 @@ Wenn du von v0.1.0 aktualisierst, starte GTA V einmal vollständig neu. Dadurch 
 
 ## Bedienung
 
-- Markiere einen Mod-Kontakt und drücke **R3** (rechten Stick eindrücken) oder **F10**. Öffne am Handy-Startbildschirm mit derselben Taste oder der linken Softkey-Taste **Apps**.
+- Markiere einen Mod-Kontakt und drücke **R3** (rechten Stick eindrücken) oder **F10**. Öffne am Handy-Startbildschirm **Apps** mit dem Öffnen-Hotkey oder über die linke Bildschirmtaste **Apps**. Diese Softkey-Taste nutzt die Tastenbelegung des GTA-Handys.
 - Blättere mit **Links/Rechts** oder scrolle mit **Hoch/Runter** beziehungsweise dem Mausrad. Die Seite zeigt bis zu fünf Kontakte mit ihren Bildern und lässt das GTA-Raster für deine normalen Apps frei.
 - Wähle einen Eintrag mit der normalen Bestätigungstaste. Mit **Zurück** kommst du zum GTA-Startbildschirm.
-- Drücke die Taste beim selben Kontakt erneut, um die Verknüpfung zu entfernen.
-- Unter `[Controls]` in `scripts/iFruitAppLab.ini` kannst du `PinKey` ändern. Lade danach die Skripte oder das Spiel neu.
+- Drücke die Anheften-Taste beim selben Kontakt erneut, um die Verknüpfung zu entfernen. Der Kontakt ist weiterhin über die normale Kontaktliste erreichbar.
 
-Die Apps werden in `scripts/iFruitAppLab.xml` gespeichert. Ist die Zielmod später deinstalliert, bleibt die App gespeichert und meldet den fehlenden Kontakt. Bei geschlossenem Spiel kannst du den zugehörigen `<contact>`-Eintrag aus der Datei entfernen.
+## Einstellungen
+
+Bearbeite `scripts/iFruitAppLab.ini` und lade danach die Skripte oder das Spiel neu.
+
+| Abschnitt | Einstellung | Standard | Funktion |
+| --- | --- | --- | --- |
+| `[Keyboard]` | `PinKey` | `F10` | Kontakt anheften oder lösen |
+| `[Keyboard]` | `OpenAppsKey` | `F10` | Apps-Seite öffnen oder schließen |
+| `[Controller]` | `PinButton` | `R3` | Kontakt anheften oder lösen |
+| `[Controller]` | `OpenAppsButton` | `R3` | Apps-Seite öffnen oder schließen |
+| `[Phone]` | `UsePhoneSoftKey` | `true` | Linke Bildschirmtaste zum Öffnen und Blättern anzeigen und aktivieren |
+| `[Phone]` | `UseMouseWheel` | `true` | Apps-Seite mit dem Mausrad scrollen |
+| `[Phone]` | `ItemsPerPage` | `5` | 1 bis 5 Kontakte je Seite |
+
+Für den Controller stehen `R3`, `L3`, `X`, `Y`, `LB`, `RB`, `LT` und `RT` zur Wahl. `None` deaktiviert eine einzelne Belegung. Ein vorhandener `[Controls]`-Eintrag mit `PinKey` gilt als Standard für beide Tastaturfunktionen, bis du sie unter `[Keyboard]` separat festlegst.
+
+## Verknüpfungen zurücksetzen
+
+`scripts/iFruitAppLab.xml` enthält die angehefteten Kontakte samt Quelle, Name und Bild. Beende GTA V und lösche diese XML-Datei, um iFruitAppLab beim nächsten Start mit einer leeren Liste zu laden. Beim nächsten Anheften legt der Mod die Datei neu an. Die INI verwaltet deine Einstellungen separat. Angerufene Mods verwalten ihre eigenen Änderungen.
+
+Für einen einzelnen Kontakt kannst du bei geschlossenem Spiel den zugehörigen `<contact>`-Eintrag aus der Datei entfernen. Ist eine Zielmod deinstalliert, meldet eine vorhandene Verknüpfung den fehlenden Kontakt.
 
 ## Kompatibilität
 

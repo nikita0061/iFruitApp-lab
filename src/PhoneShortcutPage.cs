@@ -9,13 +9,13 @@ namespace iFruitAppLab
 {
     internal sealed class PhoneShortcutPage
     {
-        private const int PageSize = 5;
         private const int HomeView = 1;
         private const int PortraitListView = 2;
         private const int MoveUp = 1;
         private const int MoveDown = 3;
         private readonly JailbreakPhonebook _phone;
         private readonly IReadOnlyList<Shortcut> _shortcuts;
+        private readonly LabSettings _settings;
         private readonly HashSet<string> _requestedPictures = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _waitingForPictures = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private int _movie;
@@ -25,10 +25,11 @@ namespace iFruitAppLab
         private int _nextPictureCheck;
         private int _pictureCheckDeadline;
 
-        internal PhoneShortcutPage(JailbreakPhonebook phone, IReadOnlyList<Shortcut> shortcuts)
+        internal PhoneShortcutPage(JailbreakPhonebook phone, IReadOnlyList<Shortcut> shortcuts, LabSettings settings)
         {
             _phone = phone;
             _shortcuts = shortcuts;
+            _settings = settings;
         }
 
         internal Shortcut Update(bool hotkeyPressed)
@@ -54,25 +55,26 @@ namespace iFruitAppLab
                 return null;
             }
 
-            int currentPage = _selected / PageSize;
-            int lastPage = (_shortcuts.Count - 1) / PageSize;
+            int pageSize = _settings.ItemsPerPage;
+            int currentPage = _selected / pageSize;
+            int lastPage = (_shortcuts.Count - 1) / pageSize;
             int next = _selected;
             if (Pressed(Control.PhoneLeft) && currentPage > 0)
-                next = (currentPage - 1) * PageSize;
+                next = (currentPage - 1) * pageSize;
             else if (Pressed(Control.PhoneRight) && currentPage < lastPage)
-                next = (currentPage + 1) * PageSize;
-            else if (_phone.PagePressed && lastPage > 0)
-                next = ((currentPage + 1) % (lastPage + 1)) * PageSize;
-            else if (Pressed(Control.PhoneUp) || JailbreakPhonebook.ControlPressed(181))
+                next = (currentPage + 1) * pageSize;
+            else if (_settings.UsePhoneSoftKey && _phone.PagePressed && lastPage > 0)
+                next = ((currentPage + 1) % (lastPage + 1)) * pageSize;
+            else if (Pressed(Control.PhoneUp) || (_settings.UseMouseWheel && JailbreakPhonebook.ControlPressed(181)))
                 next = Math.Max(0, _selected - 1);
-            else if (Pressed(Control.PhoneDown) || JailbreakPhonebook.ControlPressed(180))
+            else if (Pressed(Control.PhoneDown) || (_settings.UseMouseWheel && JailbreakPhonebook.ControlPressed(180)))
                 next = Math.Min(_shortcuts.Count - 1, _selected + 1);
 
             if (next != _selected)
             {
                 int movement = next < _selected ? MoveUp : MoveDown;
                 _selected = next;
-                if (next / PageSize != currentPage)
+                if (next / pageSize != currentPage)
                     RenderPage();
                 else
                     MoveCursor(movement);
@@ -93,23 +95,24 @@ namespace iFruitAppLab
         private void UpdateHome(bool hotkeyPressed)
         {
             int movie = _phone.Movie;
-            bool showKey = _phone.IsHome && movie != 0 && _shortcuts.Count > 0 &&
+            bool canShowPage = _phone.IsHome && movie != 0 && _shortcuts.Count > 0 &&
                 _phone.CanShowShortcutPage && !_phone.HasNativePageKey &&
                 Function.Call<bool>(Hash.HAS_SCALEFORM_MOVIE_LOADED, movie);
 
-            if (!showKey)
+            if (!canShowPage)
             {
                 HideHomeKey();
                 return;
             }
 
-            if (_homeKeyMovie != movie)
+            if (_settings.UsePhoneSoftKey && _homeKeyMovie != movie)
             {
                 SetSoftKey(movie, 1, true, SoftKey.Pages, "Apps");
                 _homeKeyMovie = movie;
             }
 
-            if ((!hotkeyPressed && !_phone.PagePressed) || !_phone.CanEnterShortcutPage)
+            bool softKeyPressed = _settings.UsePhoneSoftKey && _phone.PagePressed;
+            if ((!hotkeyPressed && !softKeyPressed) || !_phone.CanEnterShortcutPage)
                 return;
 
             _homeSelection = _phone.GridSelection;
@@ -163,9 +166,10 @@ namespace iFruitAppLab
             AddInt(PortraitListView);
             End();
 
-            int currentPage = _selected / PageSize;
-            int pageStart = currentPage * PageSize;
-            int rows = Math.Min(PageSize, _shortcuts.Count - pageStart);
+            int pageSize = _settings.ItemsPerPage;
+            int currentPage = _selected / pageSize;
+            int pageStart = currentPage * pageSize;
+            int rows = Math.Min(pageSize, _shortcuts.Count - pageStart);
             var neededPictures = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             _waitingForPictures.Clear();
             for (int row = 0; row < rows; row++)
@@ -195,13 +199,13 @@ namespace iFruitAppLab
             for (int row = 0; row < _selected - pageStart; row++)
                 MoveCursor(MoveDown);
 
-            int pages = (_shortcuts.Count - 1) / PageSize + 1;
+            int pages = (_shortcuts.Count - 1) / pageSize + 1;
             if (Begin(_movie, "SET_HEADER"))
             {
                 AddText(pages == 1 ? "Apps" : $"Apps {currentPage + 1}/{pages}");
                 End();
             }
-            SetSoftKey(_movie, 1, pages > 1, SoftKey.Pages, "Seite");
+            SetSoftKey(_movie, 1, _settings.UsePhoneSoftKey && pages > 1, SoftKey.Pages, "Seite");
             SetSoftKey(_movie, 2, true, SoftKey.Select);
             SetSoftKey(_movie, 3, true, SoftKey.Back);
 

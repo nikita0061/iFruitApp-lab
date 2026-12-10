@@ -12,21 +12,19 @@ namespace iFruitAppLab
 {
     public sealed class ContactApps : Script
     {
-        private const int FrontendRightStick = 210; // INPUT_FRONTEND_RS (R3)
-        private const int FrontendInputGroup = 2;
         private readonly ShortcutStore _store = new ShortcutStore(Path.Combine("scripts", "iFruitAppLab.xml"));
-        private readonly Keys _pinKey;
+        private readonly LabSettings _settings;
         private List<Shortcut> _shortcuts = new List<Shortcut>();
         private JailbreakPhonebook _phonebook;
         private PhoneShortcutPage _page;
         private OriginalAddonContacts _originalAddon;
         private bool _pinKeyWasDown;
+        private bool _openAppsKeyWasDown;
         private bool _canSave;
 
         public ContactApps()
         {
-            var settings = ScriptSettings.Load(Path.Combine("scripts", "iFruitAppLab.ini"));
-            _pinKey = settings.GetValue("Controls", "PinKey", Keys.F10);
+            _settings = new LabSettings(ScriptSettings.Load(Path.Combine("scripts", "iFruitAppLab.ini")));
             Tick += OnTick;
             Aborted += OnAbort;
         }
@@ -66,21 +64,26 @@ namespace iFruitAppLab
                     Notify("Verknüpfungen konnten nicht geladen werden. Prüfe scripts/iFruitAppLab.xml.");
                 }
 
-                _pinKeyWasDown = IsPinKeyDown();
-                _page = new PhoneShortcutPage(_phonebook, _shortcuts);
+                _pinKeyWasDown = IsKeyDown(_settings.PinKey);
+                _openAppsKeyWasDown = IsKeyDown(_settings.OpenAppsKey);
+                _page = new PhoneShortcutPage(_phonebook, _shortcuts, _settings);
             }
 
             _phonebook.Update();
             if (_phonebook.TakeSelection(out int row))
                 ToggleContactAtRow(row);
 
-            var pinKeyDown = IsPinKeyDown();
+            bool pinKeyDown = IsKeyDown(_settings.PinKey);
+            bool openAppsKeyDown = IsKeyDown(_settings.OpenAppsKey);
+            bool controllerInput = Game.LastInputMethod == InputMethod.GamePad;
             bool pinPressed = (pinKeyDown && !_pinKeyWasDown) ||
-                Function.Call<bool>(Hash.IS_CONTROL_JUST_PRESSED, FrontendInputGroup, FrontendRightStick) ||
-                Function.Call<bool>(Hash.IS_DISABLED_CONTROL_JUST_PRESSED, FrontendInputGroup, FrontendRightStick);
+                (controllerInput && JailbreakPhonebook.ControlPressed((int)_settings.PinButton));
+            bool openAppsPressed = (openAppsKeyDown && !_openAppsKeyWasDown) ||
+                (controllerInput && JailbreakPhonebook.ControlPressed((int)_settings.OpenAppsButton));
             _pinKeyWasDown = pinKeyDown;
+            _openAppsKeyWasDown = openAppsKeyDown;
 
-            Shortcut selected = _page.Update(pinPressed);
+            Shortcut selected = _page.Update(openAppsPressed);
             if (selected != null)
                 CallShortcut(selected);
 
@@ -88,10 +91,7 @@ namespace iFruitAppLab
                 _phonebook.CaptureSelection();
         }
 
-        private bool IsPinKeyDown()
-        {
-            return _pinKey != Keys.None && Game.IsKeyPressed(_pinKey);
-        }
+        private static bool IsKeyDown(Keys key) => key != Keys.None && Game.IsKeyPressed(key);
 
         private void CallShortcut(Shortcut shortcut)
         {
