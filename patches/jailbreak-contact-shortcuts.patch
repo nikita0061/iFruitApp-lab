@@ -1,0 +1,369 @@
+diff --git a/iFruit Jailbreak/appContacts.cs b/iFruit Jailbreak/appContacts.cs
+index 7b3312d..1b4d5fa 100644
+--- a/iFruit Jailbreak/appContacts.cs
++++ b/iFruit Jailbreak/appContacts.cs
+@@ -1,4 +1,5 @@
+ using System;
++using System.Linq;
+ using System.Collections.Generic;
+ using System.ComponentModel;
+ using System.Runtime.InteropServices;
+@@ -27,6 +28,7 @@ namespace iFruitJailbreak
+         private static int _ringSoundId = -1;
+         private static int _busySoundId = -1;
+         private static int _busyEndsAtGameTime;
++        private static bool _startedFromHomeScreen;
+
+         // Per-slot overrides set by SetDialTimeout / SetBusy. A slot missing
+         // from _dialTimeoutMs rings for the global DialingTimeMs.
+@@ -49,6 +51,120 @@ namespace iFruitJailbreak
+         /// </summary>
+         public static bool UseVirtualContacts = true;
+
++        /// <summary>Track the highlighted row even when no virtual contacts are registered.</summary>
++        public static bool TrackHighlightedContact { get; set; }
++
++        /// <summary>True while the player is browsing the ordinary story-mode phonebook.</summary>
++        public static bool IsBrowsingPhonebook()
++        {
++            return GlobalVariable.Get(GtaMemory.PhoneStateGlobal).Read<int>() == GtaMemory.PhoneStateContactList &&
++                   NormalPhonebookMode() && IsContactsAppRunning();
++        }
++
++        /// <summary>Read the current highlight if it belongs to a listed Jailbreak contact.</summary>
++        public static bool TryGetHighlightedModContact(out int contact)
++        {
++            contact = -1;
++            if (!_selectionFresh || !IsBrowsingPhonebook())
++                return false;
++
++            if (NavigationJustPressed())
++            {
++                InvalidateSelection();
++                return false;
++            }
++
++            int id = VirtualAtRow(_selection);
++            if (id < 0 && _selection >= 0 && _selection < GtaMemory.ContactListRowCount)
++                id = GlobalVariable.Get(GtaMemory.ContactListRow(_selection)).Read<int>();
++
++            if (!IsListedForOwner(id, Owner))
++                return false;
++
++            contact = id;
++            return true;
++        }
++
++        /// <summary>
++        /// Resolve a saved name and picture against the current registry. Duplicate
++        /// identities are ambiguous even when only one is listed for this character.
++        /// </summary>
++        public static bool TryResolveModContact(string name, string icon, out int contact)
++        {
++            contact = -1;
++            int match = -1;
++            foreach (int id in _slotInfo.Keys.Concat(_virtual.Keys))
++            {
++                ContactInfo info;
++                if (!TryGetInfo(id, out info) || info.CustomText != name || info.IconTxd != icon)
++                    continue;
++
++                if (match >= 0)
++                    return false;
++
++                match = id;
++            }
++
++            if (!IsListedForOwner(match, Owner))
++                return false;
++
++            contact = match;
++            return true;
++        }
++
++        private static bool IsListedForOwner(int contact, int owner)
++        {
++            if (owner < 0 || owner >= GtaMemory.MaxPhoneOwners)
++                return false;
++
++            VirtualContact virtualContact;
++            if (_virtual.TryGetValue(contact, out virtualContact))
++                return UseVirtualContacts && _proxySlot >= 0 &&
++                       (virtualContact.OnlyOwner < 0 || virtualContact.OnlyOwner == owner);
++
++            return _slotInfo.ContainsKey(contact) && ReadPresence(contact, owner) == GtaMemory.PhonebookListed;
++        }
++
++        /// <summary>
++        /// Place a call to a listed mod contact immediately after a home-screen
++        /// shortcut was opened. The usual dialing and connection handlers run.
++        /// </summary>
++        public static bool TryCallFromHomeScreen(int contact)
++        {
++            if (_phase != CallPhase.Idle ||
++                GlobalVariable.Get(GtaMemory.PhoneStateGlobal).Read<int>() != GtaMemory.PhoneStateHomeScreenVisible ||
++                !NormalPhonebookMode() || !CallLockAllows() ||
++                !IsListedForOwner(contact, Owner) ||
++                Function.Call<bool>(Hash.IS_PAUSE_MENU_ACTIVE) ||
++                Function.Call<bool>(Hash.IS_WARNING_MESSAGE_ACTIVE) ||
++                Function.Call<bool>(Hash.IS_PLAYER_CLIMBING, Game.Player.Handle))
++                return false;
++
++            int slot = CallSlotFor(contact);
++            if (slot < 0)
++                return false;
++
++            GlobalVariable.Get(GtaMemory.ContactInvolvedInCallGlobal).Write<int>(slot);
++            GlobalVariable.Get(GtaMemory.PhoneInputDebounceGlobal).Write<int>(1);
++            RaisePhoneToEar();
++            InvalidateSelection();
++            _startedFromHomeScreen = true;
++            BeginOutgoingCall(contact);
++            return true;
++        }
++
++        /// <summary>Hang up only a call opened by a home-screen shortcut.</summary>
++        public static void EndHomeScreenCall()
++        {
++            if (!_startedFromHomeScreen)
++                return;
++
++            if (HomeScreenCallOwnsPhone())
++                EndCall();
++            else
++                ResetCallState();
++        }
++
+         // ------------------------------------------------------------------
+         // Virtual contacts
+         //
+@@ -306,6 +422,9 @@ namespace iFruitJailbreak
+             int phoneState = GlobalVariable.Get(GtaMemory.PhoneStateGlobal).Read<int>();
+             int callee = GlobalVariable.Get(GtaMemory.ContactInvolvedInCallGlobal).Read<int>();
+
++            if (_startedFromHomeScreen && !HomeScreenCallOwnsPhone())
++                ResetCallState();
++
+             if (Game.GameTime >= _nextOrphanSweepTime)
+             {
+                 for (int slot = GtaMemory.ContactSlotPoolTop; slot >= GtaMemory.ContactSlotPoolBottom; slot--)
+@@ -325,6 +444,19 @@ namespace iFruitJailbreak
+             if (MonitorVirtualRows(phoneState, callee))
+                 return;
+
++            // A shortcut was opened from the grid, so appcontacts is not
++            // running to handle the Back soft key for this outgoing call.
++            if (_startedFromHomeScreen && phoneState == GtaMemory.PhoneStateInCall &&
++                GlobalVariable.Get(GtaMemory.PhoneInputDebounceGlobal).Read<int>() == 0 &&
++                PhoneControlJustPressed(GtaMemory.PhoneBackControlGlobal) &&
++                !Function.Call<bool>(Hash.IS_PAUSE_MENU_ACTIVE) &&
++                !Function.Call<bool>(Hash.IS_WARNING_MESSAGE_ACTIVE))
++            {
++                GlobalVariable.Get(GtaMemory.PhoneInputDebounceGlobal).Write<int>(1);
++                EndCall();
++                return;
++            }
++
+             switch (_phase)
+             {
+                 case CallPhase.Idle:
+@@ -629,11 +761,8 @@ namespace iFruitJailbreak
+         // Virtual contacts - the rows in the contact list
+         // ------------------------------------------------------------------
+
+-        private static bool VirtualRowsAllowed()
++        private static bool NormalPhonebookMode()
+         {
+-            if (!UseVirtualContacts || _virtual.Count == 0 || _proxySlot < 0)
+-                return false;
+-
+             // Single player only: the online list is built by another
+             // function, and its rows past the contacts are real players.
+             if (Function.Call<bool>(Hash.NETWORK_IS_GAME_IN_PROGRESS))
+@@ -653,6 +782,16 @@ namespace iFruitJailbreak
+             return GlobalVariable.Get(GtaMemory.IncomingCallFlagGlobal).Read<int>() == GtaMemory.IncomingCallNone;
+         }
+
++        private static bool HomeScreenCallOwnsPhone()
++        {
++            if (GlobalVariable.Get(GtaMemory.PhoneStateGlobal).Read<int>() != GtaMemory.PhoneStateInCall ||
++                GlobalVariable.Get(GtaMemory.IncomingCallFlagGlobal).Read<int>() != GtaMemory.IncomingCallNone)
++                return false;
++
++            int slot = IsVirtualContact(_activeSlot) ? _proxySlot : _activeSlot;
++            return GlobalVariable.Get(GtaMemory.ContactInvolvedInCallGlobal).Read<int>() == slot;
++        }
++
+         // Runs the virtual rows for this frame. Returns true when it started
+         // a call, which has moved the phone to another state.
+         private static bool MonitorVirtualRows(int phoneState, int callee)
+@@ -665,7 +804,9 @@ namespace iFruitJailbreak
+             if (phoneState != GtaMemory.PhoneStateContactList && previousState != GtaMemory.PhoneStateContactList)
+                 return false;
+
+-            if (_phase != CallPhase.Idle || !VirtualRowsAllowed())
++            bool virtualRows = UseVirtualContacts && _virtual.Count > 0 && _proxySlot >= 0;
++            bool trackHighlight = TrackHighlightedContact && phoneState == GtaMemory.PhoneStateContactList;
++            if (_phase != CallPhase.Idle || (!virtualRows && !trackHighlight) || !NormalPhonebookMode())
+             {
+                 InvalidateSelection();
+                 return false;
+@@ -693,7 +834,7 @@ namespace iFruitJailbreak
+             // The press is aimed at the row that was highlighted before this
+             // frame's input. A navigation press in the same frame is applied
+             // first by the game, so the target is unknown - leave it to the game.
+-            int highlighted = _selectionFresh ? VirtualAtRow(_selection) : -1;
++            int highlighted = virtualRows && _selectionFresh ? VirtualAtRow(_selection) : -1;
+             if (NavigationJustPressed())
+             {
+                 InvalidateSelection();
+@@ -723,13 +864,15 @@ namespace iFruitJailbreak
+                     GlobalVariable.Get(GtaMemory.PhoneInputDebounceGlobal).Write<int>(1);
+                 }
+
+-                KeepVirtualRowsDrawn();
++                if (virtualRows)
++                    KeepVirtualRowsDrawn();
+
+-                if (_drawnFirstRow >= 0)
++                if ((virtualRows && _drawnFirstRow >= 0) ||
++                    (trackHighlight && Game.GameTime - _listEnteredAt >= FirstDrawDelayMs))
+                 {
+                     PollSelection();
+
+-                    int shown = _selectionFresh ? VirtualAtRow(_selection) : -1;
++                    int shown = virtualRows && _selectionFresh ? VirtualAtRow(_selection) : -1;
+                     if (shown >= 0)
+                         PrepareProxy(shown);
+                 }
+@@ -971,9 +1114,11 @@ namespace iFruitJailbreak
+             if (scaleform == 0)
+                 return;
+
+-            Function.Call(Hash.BEGIN_SCALEFORM_MOVIE_METHOD, scaleform, "GET_CURRENT_SELECTION");
++            if (!Function.Call<bool>(Hash.BEGIN_SCALEFORM_MOVIE_METHOD, scaleform, "GET_CURRENT_SELECTION"))
++                return;
+             _selQuery = Function.Call<int>(Hash.END_SCALEFORM_MOVIE_METHOD_RETURN_VALUE);
+-            _selQueryFrame = frame;
++            if (_selQuery > 0)
++                _selQueryFrame = frame;
+         }
+
+         private static void InvalidateSelection()
+@@ -1408,6 +1553,7 @@ namespace iFruitJailbreak
+             }
+
+             _phase = CallPhase.Idle;
++            _startedFromHomeScreen = false;
+             _activeSlot = -1;
+             _justConnectedFlag = false;
+             _justConnectedSlot = -1;
+diff --git a/iFruit Jailbreak/iFruit Jailbreak.csproj b/iFruit Jailbreak/iFruit Jailbreak.csproj
+index 73edc45..cb4b574 100644
+--- a/iFruit Jailbreak/iFruit Jailbreak.csproj
++++ b/iFruit Jailbreak/iFruit Jailbreak.csproj
+@@ -1,70 +1,22 @@
+-﻿<?xml version="1.0" encoding="utf-8"?>
+-<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+-  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
++<Project Sdk="Microsoft.NET.Sdk">
+   <PropertyGroup>
+-    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+-    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+-    <ProjectGuid>{98515017-AC48-4EDE-97E1-D50966F572EB}</ProjectGuid>
+-    <OutputType>Library</OutputType>
+-    <AppDesignerFolder>Properties</AppDesignerFolder>
+-    <RootNamespace>iFruit_Jailbreak</RootNamespace>
+-    <AssemblyName>iFruit Jailbreak</AssemblyName>
+-    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
++    <TargetFramework>net48</TargetFramework>
+     <LangVersion>9.0</LangVersion>
++    <AssemblyName>iFruit Jailbreak</AssemblyName>
++    <RootNamespace>iFruit_Jailbreak</RootNamespace>
+     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+-    <FileAlignment>512</FileAlignment>
+-    <Deterministic>true</Deterministic>
+-  </PropertyGroup>
+-  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
+-    <DebugSymbols>true</DebugSymbols>
+-    <DebugType>full</DebugType>
+-    <Optimize>false</Optimize>
+-    <OutputPath>bin\Debug\</OutputPath>
+-    <DefineConstants>DEBUG;TRACE</DefineConstants>
+-    <ErrorReport>prompt</ErrorReport>
+-    <WarningLevel>4</WarningLevel>
+-  </PropertyGroup>
+-  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
+-    <DebugType>pdbonly</DebugType>
+-    <Optimize>true</Optimize>
+-    <OutputPath>bin\Release\</OutputPath>
+-    <DefineConstants>TRACE</DefineConstants>
+-    <ErrorReport>prompt</ErrorReport>
+-    <WarningLevel>4</WarningLevel>
+     <PlatformTarget>x64</PlatformTarget>
+-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
++    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
++    <GenerateAssemblyInfo Condition="Exists('Properties/AssemblyInfo.cs')">false</GenerateAssemblyInfo>
++    <ScriptHookVDotNetDir Condition="'$(ScriptHookVDotNetDir)' == ''">../../SHDN 3.6.0</ScriptHookVDotNetDir>
+   </PropertyGroup>
+   <ItemGroup>
+-    <Reference Include="ScriptHookVDotNet3, Version=3.6.0.0, Culture=neutral, processorArchitecture=AMD64">
+-      <SpecificVersion>False</SpecificVersion>
+-      <HintPath>..\..\SHDN 3.6.0\ScriptHookVDotNet3.dll</HintPath>
++    <Reference Include="ScriptHookVDotNet3">
++      <HintPath>$(ScriptHookVDotNetDir)/ScriptHookVDotNet3.dll</HintPath>
++      <Private>false</Private>
+     </Reference>
+-    <Reference Include="System" />
+-    <Reference Include="System.Core" />
+     <Reference Include="System.Drawing" />
+-    <Reference Include="System.Windows.Forms" />
+-    <Reference Include="System.Xml.Linq" />
+-    <Reference Include="System.Data.DataSetExtensions" />
+-    <Reference Include="Microsoft.CSharp" />
+-    <Reference Include="System.Data" />
+     <Reference Include="System.Net.Http" />
+-    <Reference Include="System.Xml" />
+-  </ItemGroup>
+-  <ItemGroup>
+-    <Compile Include="AddonCompatCheck.cs" />
+-    <Compile Include="appContacts.cs" />
+-    <Compile Include="appDialer.cs" />
+-    <Compile Include="appHome.cs" />
+-    <Compile Include="appIncomingCall.cs" />
+-    <Compile Include="appMail.cs" />
+-    <Compile Include="appTextMessage.cs" />
+-    <Compile Include="Collections.cs" />
+-    <Compile Include="GlobalsDatabase.cs" />
+-    <Compile Include="GtaMemory.cs" />
+-    <Compile Include="GxtInject.cs" />
+-    <Compile Include="IconTextures.cs" />
+-    <Compile Include="PhoneMenu.cs" />
+-    <Compile Include="Properties\AssemblyInfo.cs" />
++    <Reference Include="System.Windows.Forms" />
+   </ItemGroup>
+-  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+-</Project>
+\ No newline at end of file
++</Project>
+diff --git a/iFruitAddon2.Compat/iFruitAddon2.Compat.csproj b/iFruitAddon2.Compat/iFruitAddon2.Compat.csproj
+index aff4876..bb5bb79 100644
+--- a/iFruitAddon2.Compat/iFruitAddon2.Compat.csproj
++++ b/iFruitAddon2.Compat/iFruitAddon2.Compat.csproj
+@@ -14,6 +14,7 @@
+     <Deterministic>true</Deterministic>
+     <GenerateDocumentationFile>false</GenerateDocumentationFile>
+     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
++    <ScriptHookVDotNetDir Condition="'$(ScriptHookVDotNetDir)' == ''">../../SHDN 3.6.0</ScriptHookVDotNetDir>
+
+     <!-- Above every upstream release (last: 3.1.1), so the file's properties
+          tell at a glance which iFruitAddon2.dll is installed. -->
+@@ -33,7 +34,7 @@
+
+   <ItemGroup>
+     <Reference Include="ScriptHookVDotNet3">
+-      <HintPath>..\..\SHDN 3.6.0\ScriptHookVDotNet3.dll</HintPath>
++      <HintPath>$(ScriptHookVDotNetDir)/ScriptHookVDotNet3.dll</HintPath>
+       <Private>false</Private>
+     </Reference>
+     <Reference Include="System.Drawing" />
