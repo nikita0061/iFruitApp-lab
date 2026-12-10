@@ -4,6 +4,8 @@ Heftet Mod-Kontakte als einzelne Apps an den Handy-Startbildschirm von GTA V. Ei
 
 ## Installation
 
+Das fertige ZIP gibt es unter [GitHub Releases](https://github.com/nikita0061/iFruitApp-lab/releases).
+
 1. Installiere für deinen GTA-V-Build passende Versionen von Script Hook V und ScriptHookVDotNet 3. Der Build verwendet die API von ScriptHookVDotNet 3.6.0 und .NET Framework 4.8.
 2. Installiere [iFruit Jailbreak](https://github.com/sruckstar/iFruitJailbreak) separat. Nutzt deine Zielmod das originale [iFruitAddon2](https://github.com/Bob74/iFruitAddon2), installiere auch dieses aus seiner eigenen Bezugsquelle.
 3. Entpacke den Ordner `scripts` aus dem Build-ZIP ins GTA-V-Hauptverzeichnis. Das ZIP enthält `iFruitAppLab.dll` und die Tastenbelegung.
@@ -40,6 +42,8 @@ python build.py --shvdn-dir "Pfad/zu/ScriptHookVDotNet" --jailbreak-dir "Pfad/zu
 ```
 
 Die DLLs dienen als Build-Referenzen. Das Skript erstellt `artifacts/iFruitApp-lab.zip` mit iFruitAppLab und der README.
+
+Ein Versions-Tag wie `v0.1.0` startet den Release-Build in GitHub Actions. Der Workflow lädt das geprüfte ZIP unter dem zugehörigen GitHub-Release hoch.
 
 ## Im Spiel prüfen
 

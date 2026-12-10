@@ -1,0 +1,66 @@
+name: Publish release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      JAILBREAK_REVISION: 8cf72f486d6a39d39d80c32b5158031cd73c60a1
+      SHVDN_SHA256: b6b4b61bce0437e295ebab065ca437c95ed938e0169197726150047861478211
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Fetch upstream build references
+        run: |
+          mkdir -p "$RUNNER_TEMP/ifruit-shvdn"
+          curl --fail --silent --show-error --location --retry 3 \
+            -o "$RUNNER_TEMP/ifruit-shvdn.zip" \
+            https://github.com/scripthookvdotnet/scripthookvdotnet/releases/download/v3.6.0/ScriptHookVDotNet.zip
+          printf '%s  %s\n' "$SHVDN_SHA256" "$RUNNER_TEMP/ifruit-shvdn.zip" | sha256sum --check
+          unzip -q "$RUNNER_TEMP/ifruit-shvdn.zip" ScriptHookVDotNet3.dll -d "$RUNNER_TEMP/ifruit-shvdn"
+          git init "$RUNNER_TEMP/ifruit-jailbreak"
+          git -C "$RUNNER_TEMP/ifruit-jailbreak" fetch --depth 1 \
+            https://github.com/sruckstar/iFruitJailbreak.git "$JAILBREAK_REVISION"
+          git -C "$RUNNER_TEMP/ifruit-jailbreak" checkout --detach FETCH_HEAD
+
+      - name: Compile and verify the ZIP
+        run: |
+          dotnet build tools/JailbreakReference.csproj -c Release -o "$RUNNER_TEMP/ifruit-reference" \
+            "-p:JailbreakSourceDir=$RUNNER_TEMP/ifruit-jailbreak" \
+            "-p:ScriptHookVDotNetDir=$RUNNER_TEMP/ifruit-shvdn"
+          python3 build.py --shvdn-dir "$RUNNER_TEMP/ifruit-shvdn" \
+            --jailbreak-dir "$RUNNER_TEMP/ifruit-reference"
+          python3 - <<'PY'
+          from zipfile import ZipFile
+
+          expected = ["README.md", "scripts/iFruitAppLab.dll", "scripts/iFruitAppLab.ini"]
+          with ZipFile("artifacts/iFruitApp-lab.zip") as archive:
+              if sorted(archive.namelist()) != expected or archive.testzip() is not None:
+                  raise SystemExit("Unexpected release ZIP contents")
+          PY
+
+      - name: Publish to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease=()
+          if [[ "$GITHUB_REF_NAME" == v0.* || "$GITHUB_REF_NAME" == *-* ]]; then
+            prerelease=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" artifacts/iFruitApp-lab.zip \
+            --verify-tag --title "iFruitApp-lab $GITHUB_REF_NAME" --generate-notes "${prerelease[@]}"
