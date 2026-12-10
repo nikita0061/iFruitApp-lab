@@ -9,7 +9,7 @@ namespace iFruitAppLab
 {
     internal sealed class PhoneShortcutPage
     {
-        private const int HomeView = 1;
+        private const int HomeView = PhoneGridPage.HomeView;
         private const int PortraitListView = 2;
         private const int MoveUp = 1;
         private const int MoveDown = 3;
@@ -64,7 +64,12 @@ namespace iFruitAppLab
             {
                 if (_settings.UsePhoneSoftKey && _phone.PagePressed)
                 {
-                    _grid.Close();
+                    if (!_grid.RestoreHome())
+                    {
+                        _phone.PutPhoneAway();
+                        Close();
+                        return null;
+                    }
                     _showingGrid = false;
                     _selected = 0;
                     RenderPage();
@@ -154,27 +159,42 @@ namespace iFruitAppLab
             if ((!hotkeyPressed && !softKeyPressed && !gridPressed) || !_phone.CanEnterShortcutPage)
                 return;
 
-            _homeSelection = gridPressed ? previousSelection : _trackedHomeSelection;
+            bool openGrid = gridPressed;
+            if (openGrid && !_phone.CanRestoreHomeGrid)
+                return;
+
+            _homeSelection = openGrid ? previousSelection : _trackedHomeSelection;
             _homeKeyMovie = 0;
             _trackedHomeMovie = 0;
             _selected = 0;
             _movie = movie;
             _phone.EnterShortcutPage();
-            _showingGrid = gridPressed && !hotkeyPressed && !softKeyPressed && _grid.TryOpen();
-            if (_showingGrid)
-                _grid.Draw();
-            else
+            _showingGrid = openGrid;
+            if (!_showingGrid)
+            {
                 RenderPage();
+                return;
+            }
+
+            if (!_grid.TryOpen(movie))
+            {
+                Close();
+                return;
+            }
+
+            SetSoftKey(movie, 1, _settings.UsePhoneSoftKey, SoftKey.Pages2, "Liste");
+            SetSoftKey(movie, 2, true, SoftKey.Select);
+            SetSoftKey(movie, 3, true, SoftKey.Back);
         }
 
         internal void Close(bool consumeInput = false)
         {
+            bool wasGrid = _grid.IsOpen;
+            bool homeRestored = _grid.RestoreHome();
             if (_movie != 0 && _phone.IsShortcutPage && !_phone.HasNativeApp)
             {
-                if (_phone.Movie == _movie)
+                if (_phone.Movie == _movie && homeRestored)
                 {
-                    // The home movie data and GTA's grid map were never changed.
-                    // Return to the same selection, with the original soft keys.
                     _phone.ReturnFromShortcutPage(_homeSelection, consumeInput);
                     DisplayView(_movie, HomeView, _homeSelection);
                     SetSoftKey(_movie, 1, false, SoftKey.Blank);
@@ -186,11 +206,17 @@ namespace iFruitAppLab
                     _phone.PutPhoneAway();
                 }
             }
+            else if (wasGrid && _phone.IsHome && _phone.Movie == _movie)
+            {
+                if (homeRestored)
+                    DisplayView(_movie, HomeView, _phone.GridSelection);
+                else
+                    _phone.PutPhoneAway();
+            }
             _movie = 0;
             _trackedHomeMovie = 0;
             _showingGrid = false;
             HideHomeKey();
-            _grid.Close();
             ReleasePictures();
             _waitingForPictures.Clear();
         }

@@ -43,7 +43,7 @@ Für den Controller stehen `R3`, `L3`, `X`, `Y`, `LB`, `RB`, `LT` und `RT` zur W
 
 Setze `EnableHomeGrid=true` und lade die Skripte oder GTA V neu. Markiere auf dem GTA-Startbildschirm eine Kachel in der rechten Spalte und drücke nochmals **Rechts**. Dahinter stehen deine angehefteten Kontakte in eigenen Seiten mit bis zu neun Kacheln. Blättere am Seitenrand mit **Links/Rechts**. Links am Rand der ersten Seite oder mit **Zurück** kommst du zum GTA-Startbildschirm.
 
-Der linke Softkey **Apps** am GTA-Startbildschirm öffnet weiterhin die bisherige Liste. Diese Liste und das Raster verwenden dieselben Verknüpfungen. Fehlt vorübergehend das Kontaktbild, zeigt die Kachel den Anfangsbuchstaben. Wenn das Spiel den Handy-Bildschirm für das Raster nicht bereitstellt, öffnet sich die Liste.
+Das Raster verwendet den vorhandenen Handybildschirm mit dem eingestellten GTA-Hintergrund und den eingebauten Telefon-Symbolen. Der linke Softkey **Apps** öffnet die bisherige Liste mit den Kontaktbildern. Beide Ansichten verwenden dieselben Verknüpfungen.
 
 ## Verknüpfungen zurücksetzen
 

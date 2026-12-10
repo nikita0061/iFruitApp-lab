@@ -1,23 +1,39 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using GTA;
 using GTA.Native;
+using iFruitJailbreak;
 
 namespace iFruitAppLab
 {
+    internal readonly struct HomeTile
+    {
+        internal HomeTile(int icon, int badge, string label, int opacity, bool isGxtLabel)
+        {
+            Icon = icon;
+            Badge = badge;
+            Label = label;
+            Opacity = opacity;
+            IsGxtLabel = isGxtLabel;
+        }
+
+        internal int Icon { get; }
+        internal int Badge { get; }
+        internal string Label { get; }
+        internal int Opacity { get; }
+        internal bool IsGxtLabel { get; }
+    }
+
     internal sealed class PhoneGridPage
     {
         internal const int Columns = 3;
+        internal const int HomeView = 1;
         private const int Rows = 3;
         private const int PageSize = Columns * Rows;
-        private const int MaxLabelLength = 28;
         private readonly JailbreakPhonebook _phone;
         private readonly IReadOnlyList<Shortcut> _shortcuts;
         private readonly LabSettings _settings;
-        private readonly HashSet<string> _requestedPictures = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        private int _renderId;
-        private int _defaultRenderId;
+        private int _movie;
         private int _selected;
 
         internal PhoneGridPage(JailbreakPhonebook phone, IReadOnlyList<Shortcut> shortcuts, LabSettings settings)
@@ -27,23 +43,13 @@ namespace iFruitAppLab
             _settings = settings;
         }
 
-        internal bool TryOpen()
+        internal bool IsOpen => _movie != 0;
+
+        internal bool TryOpen(int movie)
         {
-            // This native writes the render ID to an output buffer.
-            // ScriptHookVDotNet rejects a boxed int as an initial value.
-            using (var returnValue = new OutputArgument())
-            {
-                Function.Call(Hash.GET_MOBILE_PHONE_RENDER_ID, returnValue);
-                _renderId = returnValue.GetResult<int>();
-            }
-
-            _defaultRenderId = Function.Call<int>(Hash.GET_DEFAULT_SCRIPT_RENDERTARGET_RENDER_ID);
-            if (_renderId <= 0 || _renderId == _defaultRenderId)
-                return false;
-
+            _movie = movie;
             _selected = 0;
-            PreparePictures();
-            return true;
+            return DrawPage();
         }
 
         internal Shortcut Update(out bool returnToHome)
@@ -57,7 +63,7 @@ namespace iFruitAppLab
             int last = Math.Min(first + PageSize, _shortcuts.Count) - 1;
             int next = _selected;
 
-            if (Pressed(Control.PhoneLeft))
+            if (_phone.HomeLeftPressed)
             {
                 if (column > 0)
                     next--;
@@ -66,7 +72,7 @@ namespace iFruitAppLab
                 else
                     returnToHome = true;
             }
-            else if (Pressed(Control.PhoneRight))
+            else if (_phone.HomeRightPressed)
             {
                 if (column < Columns - 1 && next < last)
                     next++;
@@ -101,131 +107,98 @@ namespace iFruitAppLab
             if (returnToHome)
                 return null;
 
+            bool pageChanged = next / PageSize != page;
             _selected = next;
-            if (next / PageSize != page)
-                PreparePictures();
-
-            Draw();
+            if (pageChanged)
+                returnToHome = !DrawPage();
+            else if (next != first + cell)
+                returnToHome = !ShowSelection();
             return null;
         }
 
-        internal void Draw()
+        internal bool RestoreHome()
         {
-            int page = _selected / PageSize;
-            int first = page * PageSize;
-            int count = Math.Min(PageSize, _shortcuts.Count - first);
-            int pages = (_shortcuts.Count - 1) / PageSize + 1;
-            Function.Call(Hash.SET_TEXT_RENDER_ID, _renderId);
-            try
-            {
-                // The native phone movie draws at order 4. Render this page
-                // above it on the phone texture itself, leaving its home
-                // screen data and all native app registrations intact.
-                Function.Call(Hash.SET_SCRIPT_GFX_DRAW_ORDER, 5);
-                Rect(0.5f, 0.5f, 1f, 1f, 15, 25, 39);
-                Rect(0.5f, 0.08f, 1f, 0.16f, 28, 43, 62);
-                Text(pages == 1 ? "Apps" : $"Apps {page + 1}/{pages}", 0.5f, 0.035f, 0.40f);
+            if (_movie == 0)
+                return true;
 
-                for (int cell = 0; cell < count; cell++)
-                {
-                    int index = first + cell;
-                    DrawTile(_shortcuts[index], cell, index == _selected);
-                }
+            int movie = _movie;
+            _movie = 0;
+            if (_phone.Movie != movie || !ClearTiles(movie))
+                return false;
 
-                Text(TileLabel(_shortcuts[_selected].Name), 0.5f, 0.805f, 0.33f);
-                Rect(0.5f, 0.95f, 1f, 0.10f, 28, 43, 62);
-                if (_settings.UsePhoneSoftKey)
-                    Text("Liste", 0.17f, 0.92f, 0.27f);
-                Text("Öffnen", 0.5f, 0.92f, 0.27f);
-                Text("Zurück", 0.83f, 0.92f, 0.27f);
-            }
-            finally
+            // Repaint from the real grid mapping. It was never changed by
+            // this page, so the icons painted here and GTA's click targets
+            // remain in sync.
+            for (int cell = 0; cell < PageSize; cell++)
             {
-                Function.Call(Hash.SET_TEXT_CENTRE, false);
-                Function.Call(Hash.SET_SCRIPT_GFX_DRAW_ORDER, 0);
-                Function.Call(Hash.SET_TEXT_RENDER_ID, _defaultRenderId);
+                if (_phone.TryReadHomeTile(cell, out HomeTile tile) && !SetTile(movie, cell, tile))
+                    return false;
             }
+            return true;
         }
 
-        internal void Close()
+        private bool DrawPage()
         {
-            foreach (string picture in _requestedPictures)
-                ReleasePicture(picture);
-            _requestedPictures.Clear();
-        }
+            // Use the existing phone movie and its native home-screen view.
+            // The data slots describe tiles. The movie still draws the
+            // player's wallpaper, status bar, theme and selection itself.
+            if (!ClearTiles(_movie))
+                return false;
 
-        private void PreparePictures()
-        {
             int first = _selected / PageSize * PageSize;
-            int end = Math.Min(first + PageSize, _shortcuts.Count);
-            var visible = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            for (int index = first; index < end; index++)
+            int count = Math.Min(PageSize, _shortcuts.Count - first);
+            for (int cell = 0; cell < count; cell++)
             {
-                string picture = _shortcuts[index].Icon;
-                if (string.IsNullOrEmpty(picture) || !visible.Add(picture) || IsTextureLoaded(picture))
-                    continue;
-
-                if (_requestedPictures.Add(picture))
-                    Function.Call(Hash.REQUEST_STREAMED_TEXTURE_DICT, picture, false);
+                var tile = new HomeTile(PhoneIcon.Call, 0, _shortcuts[first + cell].Name, 255, isGxtLabel: false);
+                if (!SetTile(_movie, cell, tile))
+                    return false;
             }
-
-            foreach (string picture in _requestedPictures)
-            {
-                if (!visible.Contains(picture))
-                    ReleasePicture(picture);
-            }
-            _requestedPictures.IntersectWith(visible);
+            return ShowSelection();
         }
 
-        private static void DrawTile(Shortcut shortcut, int cell, bool selected)
+        private bool ShowSelection()
         {
-            float x = 0.20f + (cell % Columns) * 0.30f;
-            float y = 0.28f + (cell / Columns) * 0.205f;
-            if (selected)
-                Rect(x, y, 0.276f, 0.176f, 117, 204, 255);
-
-            Rect(x, y, 0.25f, 0.15f, 45, 70, 91);
-            if (!string.IsNullOrEmpty(shortcut.Icon) && IsTextureLoaded(shortcut.Icon))
-            {
-                Function.Call(Hash.DRAW_SPRITE, shortcut.Icon, shortcut.Icon, x, y,
-                    0.23f, 0.138f, 0f, 255, 255, 255, 255);
-            }
-            else
-            {
-                string initial = StringInfo.GetNextTextElement(shortcut.Name);
-                Text(initial, x, y - 0.037f, 0.45f);
-            }
+            if (!Begin(_movie, "DISPLAY_VIEW"))
+                return false;
+            AddInt(HomeView);
+            AddInt(_selected % PageSize);
+            End();
+            return true;
         }
 
-        private static string TileLabel(string name)
+        private static bool ClearTiles(int movie)
         {
-            if (name.Length <= MaxLabelLength)
-                return name;
-
-            int length = char.IsHighSurrogate(name[MaxLabelLength - 1]) ? MaxLabelLength - 1 : MaxLabelLength;
-            return name.Substring(0, length) + "…";
+            if (!Begin(movie, "SET_DATA_SLOT_EMPTY"))
+                return false;
+            AddInt(HomeView);
+            End();
+            return true;
         }
 
-        private static void Rect(float x, float y, float width, float height, int red, int green, int blue) =>
-            Function.Call(Hash.DRAW_RECT, x, y, width, height, red, green, blue, 255, false);
-
-        private static void Text(string text, float x, float y, float scale)
+        private static bool SetTile(int movie, int cell, HomeTile tile)
         {
-            Function.Call(Hash.SET_TEXT_FONT, 0);
-            Function.Call(Hash.SET_TEXT_SCALE, 0f, scale);
-            Function.Call(Hash.SET_TEXT_COLOUR, 248, 251, 255, 255);
-            Function.Call(Hash.SET_TEXT_CENTRE, true);
-            Function.Call(Hash.BEGIN_TEXT_COMMAND_DISPLAY_TEXT, "CELL_2000");
-            Function.Call(Hash.ADD_TEXT_COMPONENT_SUBSTRING_PLAYER_NAME, text);
-            Function.Call(Hash.END_TEXT_COMMAND_DISPLAY_TEXT, x, y, 0);
+            if (!Begin(movie, "SET_DATA_SLOT"))
+                return false;
+
+            AddInt(HomeView);
+            AddInt(cell);
+            AddInt(tile.Icon);
+            AddInt(tile.Badge);
+            Function.Call(Hash.BEGIN_TEXT_COMMAND_SCALEFORM_STRING,
+                tile.IsGxtLabel && !string.IsNullOrEmpty(tile.Label) ? tile.Label : "CELL_2000");
+            if (!tile.IsGxtLabel || string.IsNullOrEmpty(tile.Label))
+                Function.Call(Hash.ADD_TEXT_COMPONENT_SUBSTRING_PLAYER_NAME, tile.Label);
+            Function.Call(Hash.END_TEXT_COMMAND_SCALEFORM_STRING);
+            AddInt(tile.Opacity);
+            End();
+            return true;
         }
 
-        private static bool IsTextureLoaded(string picture) =>
-            Function.Call<bool>(Hash.HAS_STREAMED_TEXTURE_DICT_LOADED, picture);
+        private static bool Begin(int movie, string method) =>
+            Function.Call<bool>(Hash.BEGIN_SCALEFORM_MOVIE_METHOD, movie, method);
 
-        private static void ReleasePicture(string picture) =>
-            Function.Call(Hash.SET_STREAMED_TEXTURE_DICT_AS_NO_LONGER_NEEDED, picture);
-
+        private static void AddInt(int value) => Function.Call(Hash.SCALEFORM_MOVIE_METHOD_ADD_PARAM_INT, value);
+        private static void End() => Function.Call(Hash.END_SCALEFORM_MOVIE_METHOD);
         private static bool Pressed(Control control) => JailbreakPhonebook.ControlPressed((int)control);
     }
 }

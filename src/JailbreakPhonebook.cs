@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using GTA;
 using GTA.Native;
 using iFruitJailbreak;
@@ -53,6 +54,14 @@ namespace iFruitAppLab
         private readonly int _appSlots;
         private readonly int _appScriptHashOffset;
         private readonly int _appPositionOffset;
+        private readonly int _appNameOffset;
+        private readonly int _appIconOffset;
+        private readonly int _appLabelCapacity;
+        private readonly int _smsArray;
+        private readonly int _smsSlotSize;
+        private readonly int _emailUnread;
+        private readonly Func<int, int> _appGridMap;
+        private readonly Func<int, int> _appGridUsed;
         private readonly int _hiddenAppPosition;
         private readonly int _legacyScriptHash;
         private readonly Func<int, int> _virtualAtRow = Bind<Func<int, int>>("VirtualAtRow");
@@ -109,6 +118,14 @@ namespace iFruitAppLab
                 _appSlots = Index("AppSlotCount");
                 _appScriptHashOffset = Index("AppSlotScriptHashOffset");
                 _appPositionOffset = Index("AppSlotPositionOffset");
+                _appNameOffset = Index("AppSlotNameOffset");
+                _appIconOffset = Index("AppSlotIconOffset");
+                _appLabelCapacity = Index("AppSlotLabelCapacity");
+                _appGridMap = Bind<Func<int, int>>(_memory, "AppGridMap");
+                _appGridUsed = Bind<Func<int, int>>(_memory, "AppGridUsed");
+                _smsArray = Index("ArrayBase");
+                _smsSlotSize = Index("SlotSize");
+                _emailUnread = Index("EmailUnreadCountBase");
                 _hiddenAppPosition = Index("AppPositionHidden");
                 _legacyScriptHash = Game.GenerateHash("ifruit_jb_app");
             }
@@ -127,13 +144,13 @@ namespace iFruitAppLab
         internal bool SelectPressed => ControlPressed(Read(_select));
         internal bool BackPressed => ControlPressed(Read(_back));
         internal bool PagePressed => ControlPressed(Read(_pageKey));
-        internal bool HomeRightPressed
+        internal bool HomeLeftPressed => PhoneDirectionPressed(Control.PhoneLeft, _homeLeft);
+        internal bool HomeRightPressed => PhoneDirectionPressed(Control.PhoneRight, _homeRight);
+
+        private static bool PhoneDirectionPressed(Control fallback, int nativeControlIndex)
         {
-            get
-            {
-                int control = Read(_homeRight);
-                return ControlPressed((int)Control.PhoneRight) || (control > 0 && ControlPressed(control));
-            }
+            int control = Read(nativeControlIndex);
+            return ControlPressed((int)fallback) || (control > 0 && ControlPressed(control));
         }
         internal bool HasNativePageKey => (Read(_flags) & (1 << 17)) != 0;
         internal bool HasNativeApp => Function.Call<bool>(Hash.IS_THREAD_ACTIVE, Read(_nativeAppThread));
@@ -142,6 +159,78 @@ namespace iFruitAppLab
             CanShowShortcutPage && !HasNativeApp && Read(_debounce) == 0 &&
             !SelectPressed && !BackPressed && AllowsInput();
         internal int GridSelection => Math.Max(0, Math.Min(Read(_gridSelection), 8));
+        internal bool CanRestoreHomeGrid => _appSlotField != null;
+
+        internal bool TryReadHomeTile(int cell, out HomeTile tile)
+        {
+            tile = default;
+            if (!CanRestoreHomeGrid || Read(_appGridUsed(cell)) == 0)
+                return false;
+
+            int app = Read(_appGridMap(cell));
+            if (app < 0 || app >= _appSlots)
+                return false;
+
+            int icon = Read(_appSlotField(app, _appIconOffset));
+            if (icon <= 0)
+                return false;
+
+            if (_registeredApps[app] is PhoneApp custom)
+            {
+                tile = new HomeTile(icon, 0, custom.Name, 255, isGxtLabel: false);
+                return true;
+            }
+
+            string label = ReadAppLabel(app);
+            int opacity = HomeTileOpacity(app, label);
+            tile = new HomeTile(icon, UnreadBadge(app), label, opacity, isGxtLabel: true);
+            return true;
+        }
+
+        private string ReadAppLabel(int app)
+        {
+            IntPtr address = GlobalVariable.Get(_appSlotField(app, _appNameOffset)).MemoryAddress;
+            if (address == IntPtr.Zero)
+                return "";
+
+            string label = Marshal.PtrToStringAnsi(address, _appLabelCapacity);
+            int terminator = label.IndexOf('\0');
+            return terminator >= 0 ? label.Substring(0, terminator) : label;
+        }
+
+        private int UnreadBadge(int app)
+        {
+            int owner = Read(_phoneOwner);
+            if (owner < 0 || owner > 2)
+                return 0;
+
+            if (app == 7) // Email
+                return Math.Max(0, Read(_emailUnread + owner));
+            if (app != 1) // Text messages
+                return 0;
+
+            int unread = 0;
+            // Same inbox counters as GTA's story-mode home screen.
+            for (int i = 0; i < 35; i++)
+            {
+                int message = _smsArray + i * _smsSlotSize;
+                if (Read(message + 24) != 0 && Read(message + 28) == 0 &&
+                    Read(message + 100 + owner) == 1)
+                    unread++;
+            }
+            return unread;
+        }
+
+        private int HomeTileOpacity(int app, string label)
+        {
+            int flags = Read(_flags2);
+            if (app == 8 || (app == 3 && (flags & (1 << 3)) != 0) ||
+                ((app == 2 || (app == 24 && label == "CELL_BENWEB")) && (flags & (1 << 6)) != 0))
+                return 42;
+            if (app == 20) // Story-mode quick save
+                return Read(_flags + 6) == 42 ? 42 : 255;
+            return 255;
+        }
 
         internal void EnterShortcutPage()
         {
