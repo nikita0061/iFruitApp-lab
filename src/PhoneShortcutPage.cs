@@ -16,12 +16,16 @@ namespace iFruitAppLab
         private readonly JailbreakPhonebook _phone;
         private readonly IReadOnlyList<Shortcut> _shortcuts;
         private readonly LabSettings _settings;
+        private readonly PhoneGridPage _grid;
         private readonly HashSet<string> _requestedPictures = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _waitingForPictures = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private int _movie;
         private int _homeKeyMovie;
+        private int _trackedHomeMovie;
+        private int _trackedHomeSelection;
         private int _homeSelection;
         private int _selected;
+        private bool _showingGrid;
         private int _nextPictureCheck;
         private int _pictureCheckDeadline;
 
@@ -30,6 +34,7 @@ namespace iFruitAppLab
             _phone = phone;
             _shortcuts = shortcuts;
             _settings = settings;
+            _grid = new PhoneGridPage(phone, shortcuts, settings);
         }
 
         internal Shortcut Update(bool hotkeyPressed)
@@ -53,6 +58,30 @@ namespace iFruitAppLab
             {
                 Close(consumeInput: true);
                 return null;
+            }
+
+            if (_showingGrid)
+            {
+                if (_settings.UsePhoneSoftKey && _phone.PagePressed)
+                {
+                    _grid.Close();
+                    _showingGrid = false;
+                    _selected = 0;
+                    RenderPage();
+                    return null;
+                }
+
+                Shortcut gridSelection = _grid.Update(out bool returnToHome);
+                if (returnToHome)
+                {
+                    _phone.ConsumeHomeLeft();
+                    Close(consumeInput: true);
+                }
+                else if (gridSelection != null)
+                {
+                    Close(consumeInput: true);
+                }
+                return gridSelection;
             }
 
             int pageSize = _settings.ItemsPerPage;
@@ -102,8 +131,18 @@ namespace iFruitAppLab
             if (!canShowPage)
             {
                 HideHomeKey();
+                _trackedHomeMovie = 0;
                 return;
             }
+
+            // GTA may already have wrapped its highlight on this frame's
+            // Right press. Use the cell observed before the press.
+            int previousSelection = _trackedHomeSelection;
+            bool gridPressed = _settings.EnableHomeGrid && _trackedHomeMovie == movie &&
+                previousSelection % PhoneGridPage.Columns == PhoneGridPage.Columns - 1 &&
+                _phone.HomeRightPressed;
+            _trackedHomeSelection = _phone.GridSelection;
+            _trackedHomeMovie = movie;
 
             if (_settings.UsePhoneSoftKey && _homeKeyMovie != movie)
             {
@@ -112,15 +151,20 @@ namespace iFruitAppLab
             }
 
             bool softKeyPressed = _settings.UsePhoneSoftKey && _phone.PagePressed;
-            if ((!hotkeyPressed && !softKeyPressed) || !_phone.CanEnterShortcutPage)
+            if ((!hotkeyPressed && !softKeyPressed && !gridPressed) || !_phone.CanEnterShortcutPage)
                 return;
 
-            _homeSelection = _phone.GridSelection;
+            _homeSelection = gridPressed ? previousSelection : _trackedHomeSelection;
             _homeKeyMovie = 0;
+            _trackedHomeMovie = 0;
             _selected = 0;
             _movie = movie;
             _phone.EnterShortcutPage();
-            RenderPage();
+            _showingGrid = gridPressed && !hotkeyPressed && !softKeyPressed && _grid.TryOpen();
+            if (_showingGrid)
+                _grid.Draw();
+            else
+                RenderPage();
         }
 
         internal void Close(bool consumeInput = false)
@@ -131,7 +175,7 @@ namespace iFruitAppLab
                 {
                     // The home movie data and GTA's grid map were never changed.
                     // Return to the same selection, with the original soft keys.
-                    _phone.ReturnFromShortcutPage(consumeInput);
+                    _phone.ReturnFromShortcutPage(_homeSelection, consumeInput);
                     DisplayView(_movie, HomeView, _homeSelection);
                     SetSoftKey(_movie, 1, false, SoftKey.Blank);
                     SetSoftKey(_movie, 2, true, SoftKey.Select);
@@ -143,7 +187,10 @@ namespace iFruitAppLab
                 }
             }
             _movie = 0;
+            _trackedHomeMovie = 0;
+            _showingGrid = false;
             HideHomeKey();
+            _grid.Close();
             ReleasePictures();
             _waitingForPictures.Clear();
         }

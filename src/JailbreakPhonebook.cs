@@ -35,6 +35,8 @@ namespace iFruitAppLab
         private readonly int _select;
         private readonly int _back;
         private readonly int _pageKey;
+        private readonly int _homeLeft;
+        private readonly int _homeRight;
         private readonly int _gridSelection;
         private readonly int _appLoadingMask;
         private readonly int _selectedApp;
@@ -88,6 +90,8 @@ namespace iFruitAppLab
             _back = Index("PhoneBackControlGlobal");
             // Same field as Global_21621 in the Legacy flashhand page handler.
             _pageKey = _phoneOwner - 28;
+            _homeLeft = Index("PhoneListPageUpControlGlobal");
+            _homeRight = Index("PhoneListPageDownControlGlobal");
             _gridSelection = Index("AppGridSelectionGlobal");
             _appLoadingMask = 1 << Index("AppLoadingBit");
             _selectedApp = Index("SelectedAppGlobal");
@@ -123,6 +127,14 @@ namespace iFruitAppLab
         internal bool SelectPressed => ControlPressed(Read(_select));
         internal bool BackPressed => ControlPressed(Read(_back));
         internal bool PagePressed => ControlPressed(Read(_pageKey));
+        internal bool HomeRightPressed
+        {
+            get
+            {
+                int control = Read(_homeRight);
+                return ControlPressed((int)Control.PhoneRight) || (control > 0 && ControlPressed(control));
+            }
+        }
         internal bool HasNativePageKey => (Read(_flags) & (1 << 17)) != 0;
         internal bool HasNativeApp => Function.Call<bool>(Hash.IS_THREAD_ACTIVE, Read(_nativeAppThread));
         internal bool CanShowShortcutPage => NormalPhoneMode() && (Read(_flags) & _appLoadingMask) == 0;
@@ -142,10 +154,18 @@ namespace iFruitAppLab
 
         internal void PutPhoneAway() => Write(_phoneState, _phoneAwayState);
 
-        internal void ReturnFromShortcutPage(bool consumeInput)
+        internal void ConsumeHomeLeft()
+        {
+            int control = Read(_homeLeft);
+            if (control > 0 && control <= 400)
+                Function.Call(Hash.DISABLE_CONTROL_ACTION, FrontendInputGroup, control, true);
+        }
+
+        internal void ReturnFromShortcutPage(int gridSelection, bool consumeInput)
         {
             if (consumeInput)
                 Write(_debounce, 1);
+            Write(_gridSelection, gridSelection);
             Write(_phoneState, _homeState);
         }
 

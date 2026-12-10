@@ -34,9 +34,16 @@ Bearbeite `scripts/iFruitAppLab.ini` und lade danach die Skripte oder das Spiel 
 | `[Controller]` | `OpenAppsButton` | `R3` | Apps-Seite öffnen oder schließen |
 | `[Phone]` | `UsePhoneSoftKey` | `true` | Linke Bildschirmtaste zum Öffnen und Blättern anzeigen und aktivieren |
 | `[Phone]` | `UseMouseWheel` | `true` | Apps-Seite mit dem Mausrad scrollen |
-| `[Phone]` | `ItemsPerPage` | `5` | 1 bis 5 Kontakte je Seite |
+| `[Phone]` | `ItemsPerPage` | `5` | 1 bis 5 Kontakte je Seite in der Softkey-Liste |
+| `[Phone]` | `EnableHomeGrid` | `false` | Zusätzliche 3×3-Apps-Seiten rechts vom GTA-Startbildschirm |
 
 Für den Controller stehen `R3`, `L3`, `X`, `Y`, `LB`, `RB`, `LT` und `RT` zur Wahl. `None` deaktiviert eine einzelne Belegung. Ein vorhandener `[Controls]`-Eintrag mit `PinKey` gilt als Standard für beide Tastaturfunktionen, bis du sie unter `[Keyboard]` separat festlegst.
+
+### Zusätzliches 3×3-Raster
+
+Setze `EnableHomeGrid=true` und lade die Skripte oder GTA V neu. Markiere auf dem GTA-Startbildschirm eine Kachel in der rechten Spalte und drücke nochmals **Rechts**. Dahinter stehen deine angehefteten Kontakte in eigenen Seiten mit bis zu neun Kacheln. Blättere am Seitenrand mit **Links/Rechts**. Links am Rand der ersten Seite oder mit **Zurück** kommst du zum GTA-Startbildschirm.
+
+Der linke Softkey **Apps** am GTA-Startbildschirm öffnet weiterhin die bisherige Liste. Diese Liste und das Raster verwenden dieselben Verknüpfungen. Fehlt vorübergehend das Kontaktbild, zeigt die Kachel den Anfangsbuchstaben. Wenn das Spiel den Handy-Bildschirm für das Raster nicht bereitstellt, öffnet sich die Liste.
 
 ## Verknüpfungen zurücksetzen
 
@@ -66,7 +73,7 @@ python build.py --shvdn-dir "Pfad/zu/ScriptHookVDotNet" --jailbreak-dir "Pfad/zu
 
 Die DLLs dienen als Build-Referenzen. Das Skript erstellt `artifacts/iFruitApp-lab.zip` mit iFruitAppLab und der README.
 
-Ein Versions-Tag wie `v0.1.0` startet den Release-Build in GitHub Actions. Der Workflow lädt das geprüfte ZIP unter dem zugehörigen GitHub-Release hoch.
+Ein Versions-Tag wie `v0.4.0` startet den Release-Build in GitHub Actions. Ein Push auf `release/v0.4.0` kann denselben Build starten und legt den Tag beim Veröffentlichen an. Der Workflow lädt das geprüfte ZIP unter dem zugehörigen GitHub-Release hoch.
 
 ## Im Spiel prüfen
 

@@ -31,6 +31,7 @@ namespace iFruitAppLab
             OpenAppsButton = ReadControllerButton(ini, "OpenAppsButton");
             UsePhoneSoftKey = ini.GetValue("Phone", "UsePhoneSoftKey", true);
             UseMouseWheel = ini.GetValue("Phone", "UseMouseWheel", true);
+            EnableHomeGrid = ini.GetValue("Phone", "EnableHomeGrid", false);
             ItemsPerPage = Math.Max(1, Math.Min(MaxItemsPerPage,
                 ini.GetValue("Phone", "ItemsPerPage", MaxItemsPerPage)));
         }
@@ -41,6 +42,7 @@ namespace iFruitAppLab
         internal ControllerButton OpenAppsButton { get; }
         internal bool UsePhoneSoftKey { get; }
         internal bool UseMouseWheel { get; }
+        internal bool EnableHomeGrid { get; }
         internal int ItemsPerPage { get; }
 
         private static ControllerButton ReadControllerButton(ScriptSettings ini, string key)
