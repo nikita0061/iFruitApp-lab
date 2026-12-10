@@ -8,17 +8,24 @@ using iFruitJailbreak;
 
 namespace iFruitAppLab
 {
+    internal enum ContactSource { Jailbreak, Addon2 }
+
     internal sealed class Shortcut
     {
-        internal Shortcut(string name, string icon)
+        internal Shortcut(string name, string icon, ContactSource source = ContactSource.Jailbreak)
         {
             Name = name;
             Icon = icon;
+            Source = source;
         }
 
         internal string Name { get; }
         internal string Icon { get; }
+        internal ContactSource Source { get; }
         internal PhoneApp App { get; set; }
+
+        internal bool Matches(Shortcut other) =>
+            other != null && Source == other.Source && Name == other.Name && Icon == other.Icon;
     }
 
     internal sealed class ShortcutStore
@@ -53,8 +60,15 @@ namespace iFruitAppLab
                         if (item.Name != "contact" || string.IsNullOrEmpty(name) || icon == null)
                             throw new InvalidDataException("Invalid contact shortcut.");
 
-                        if (!shortcuts.Any(shortcut => shortcut.Name == name && shortcut.Icon == icon))
-                            shortcuts.Add(new Shortcut(name, icon));
+                        var source = (string)item.Attribute("source") switch
+                        {
+                            null or "jailbreak" => ContactSource.Jailbreak,
+                            "addon2" => ContactSource.Addon2,
+                            _ => throw new InvalidDataException("Unknown contact source.")
+                        };
+                        var shortcut = new Shortcut(name, icon, source);
+                        if (!shortcuts.Any(shortcut.Matches))
+                            shortcuts.Add(shortcut);
                     }
                     return shortcuts;
                 }
@@ -70,7 +84,8 @@ namespace iFruitAppLab
             var document = new XDocument(new XElement("shortcuts",
                 shortcuts.Select(shortcut => new XElement("contact",
                     new XAttribute("name", shortcut.Name),
-                    new XAttribute("icon", shortcut.Icon)))));
+                    new XAttribute("icon", shortcut.Icon),
+                    shortcut.Source == ContactSource.Addon2 ? new XAttribute("source", "addon2") : null))));
 
             var temporary = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try

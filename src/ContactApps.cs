@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Windows.Forms;
 using System.Xml;
 using GTA;
@@ -17,8 +18,9 @@ namespace iFruitAppLab
         private readonly ShortcutStore _store = new ShortcutStore(Path.Combine("scripts", "iFruitAppLab.xml"));
         private readonly Keys _pinKey;
         private List<Shortcut> _shortcuts = new List<Shortcut>();
+        private JailbreakPhonebook _phonebook;
+        private OriginalAddonContacts _originalAddon;
         private bool _pinKeyWasDown;
-        private bool _initialized;
         private bool _canSave;
         private int _nextRestoreAttempt;
 
@@ -35,14 +37,25 @@ namespace iFruitAppLab
             if (Game.IsLoading || Function.Call<bool>(Hash.NETWORK_IS_GAME_IN_PROGRESS))
                 return;
 
-            if (!_initialized)
+            if (_phonebook == null)
             {
                 if (!GTA.UI.Screen.IsFadedIn)
                     return;
 
-                if (!appHome.Supported)
+                try
                 {
-                    Notify("Startbildschirm-Apps sind auf diesem GTA-Build nicht verfügbar.");
+                    if (!appHome.Supported)
+                    {
+                        Notify("Startbildschirm-Apps sind auf diesem GTA-Build nicht verfügbar.");
+                        Tick -= OnTick;
+                        return;
+                    }
+                    _phonebook = new JailbreakPhonebook();
+                }
+                catch (Exception ex) when (ex is MissingMemberException || ex is TypeLoadException ||
+                    ex is TypeInitializationException || ex is InvalidCastException || ex is ArgumentException)
+                {
+                    Notify("Diese Version von iFruit Jailbreak ist mit iFruitApp-lab nicht kompatibel.");
                     Tick -= OnTick;
                     return;
                 }
@@ -58,14 +71,14 @@ namespace iFruitAppLab
                 }
 
                 _pinKeyWasDown = IsPinKeyDown();
-                appContacts.TrackHighlightedContact = true;
-                _initialized = true;
             }
 
-            appContacts.Update();
+            _phonebook.Update();
             RestoreApps();
             appHome.Update();
             OpenPressedApp();
+            if (_phonebook.TakeSelection(out int row))
+                ToggleContactAtRow(row);
 
             var pinKeyDown = IsPinKeyDown();
             bool pinPressed = (pinKeyDown && !_pinKeyWasDown) ||
@@ -73,11 +86,8 @@ namespace iFruitAppLab
                 Function.Call<bool>(Hash.IS_DISABLED_CONTROL_JUST_PRESSED, FrontendInputGroup, FrontendRightStick);
             _pinKeyWasDown = pinKeyDown;
 
-            if (pinPressed && appContacts.IsBrowsingPhonebook() &&
-                !Function.Call<bool>(Hash.IS_PAUSE_MENU_ACTIVE) &&
-                !Function.Call<bool>(Hash.IS_WARNING_MESSAGE_ACTIVE) &&
-                Function.Call<int>(Hash.UPDATE_ONSCREEN_KEYBOARD) != 0)
-                ToggleHighlightedContact();
+            if (pinPressed && _phonebook.IsBrowsing)
+                _phonebook.CaptureSelection();
         }
 
         private bool IsPinKeyDown()
@@ -118,16 +128,51 @@ namespace iFruitAppLab
                 if (shortcut.App == null || !shortcut.App.JustOpened())
                     continue;
 
-                if (!appContacts.TryResolveModContact(shortcut.Name, shortcut.Icon, out int contact))
-                    Notify("Kontakt fehlt, ist doppelt vorhanden oder ist für diese Spielfigur nicht verfügbar.");
-                else if (!appContacts.TryCallFromHomeScreen(contact))
-                    Notify("Der Kontakt kann momentan nicht angerufen werden.");
-
+                CallShortcut(shortcut);
                 return;
             }
         }
 
-        private void ToggleHighlightedContact()
+        private void CallShortcut(Shortcut shortcut)
+        {
+            if (!_phonebook.CanCallFromHome)
+            {
+                Notify("Der Kontakt kann momentan nicht angerufen werden.");
+                return;
+            }
+
+            if (shortcut.Source == ContactSource.Addon2)
+            {
+                var addon = _originalAddon ??= OriginalAddonContacts.Discover();
+                var contact = addon?.Resolve(shortcut);
+                if (contact != null)
+                {
+                    try
+                    {
+                        addon.Call(contact);
+                    }
+                    catch (TargetInvocationException)
+                    {
+                        Notify("iFruitAddon2 konnte den Kontakt nicht anrufen.");
+                    }
+                    return;
+                }
+            }
+            else
+            {
+                int contact = _phonebook.Resolve(shortcut);
+                if (contact >= 0)
+                {
+                    if (!_phonebook.TryCall(contact))
+                        Notify("Der Kontakt kann momentan nicht angerufen werden.");
+                    return;
+                }
+            }
+
+            Notify("Kontakt fehlt, ist doppelt vorhanden oder für diese Spielfigur nicht verfügbar.");
+        }
+
+        private void ToggleContactAtRow(int row)
         {
             if (!_canSave)
             {
@@ -135,15 +180,23 @@ namespace iFruitAppLab
                 return;
             }
 
-            if (!appContacts.TryGetHighlightedModContact(out int contact))
+            var addon = _originalAddon ??= OriginalAddonContacts.Discover();
+            var jailbreakContact = _phonebook.AtRow(row);
+            var addonContact = addon?.AtRow(row);
+            if (jailbreakContact != null && addonContact != null)
             {
-                Notify("Markiere einen Mod-Kontakt und warte nach dem Scrollen kurz.");
+                Notify("Zwei Kontaktbibliotheken belegen diese Zeile.");
                 return;
             }
 
-            var name = appContacts.GetContactName(contact);
-            var icon = appContacts.GetContactIcon(contact);
-            var existing = _shortcuts.Find(shortcut => shortcut.Name == name && shortcut.Icon == icon);
+            var entry = jailbreakContact ?? addonContact;
+            if (entry == null)
+            {
+                Notify("Markiere einen verfügbaren Mod-Kontakt.");
+                return;
+            }
+
+            var existing = _shortcuts.Find(entry.Matches);
             if (existing != null)
             {
                 if (TrySave(_shortcuts.Where(shortcut => shortcut != existing)))
@@ -155,20 +208,23 @@ namespace iFruitAppLab
                 return;
             }
 
-            if (!appContacts.TryResolveModContact(name, icon, out int resolved) || resolved != contact)
+            bool unique = entry.Source == ContactSource.Jailbreak
+                ? _phonebook.Resolve(entry) >= 0
+                : addon.Resolve(entry) != null;
+            if (!unique)
             {
                 Notify("Der Kontakt lässt sich nicht eindeutig zuordnen.");
                 return;
             }
 
-            var app = RegisterApp(name);
+            var app = RegisterApp(entry.Name);
             if (app == null)
             {
                 Notify("Kein App-Slot auf dem Startbildschirm frei.");
                 return;
             }
 
-            var entry = new Shortcut(name, icon) { App = app };
+            entry.App = app;
             if (!TrySave(_shortcuts.Concat(new[] { entry })))
             {
                 appHome.Remove(app);
@@ -206,11 +262,10 @@ namespace iFruitAppLab
 
         private void OnAbort(object sender, EventArgs e)
         {
-            if (!_initialized)
+            if (_phonebook == null)
                 return;
 
-            appContacts.TrackHighlightedContact = false;
-            appContacts.EndHomeScreenCall();
+            _phonebook.Stop();
             foreach (var shortcut in _shortcuts)
                 appHome.Remove(shortcut.App);
         }

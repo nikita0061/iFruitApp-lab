@@ -4,10 +4,12 @@
     <LangVersion>9.0</LangVersion>
     <PlatformTarget>x64</PlatformTarget>
     <AssemblyName>iFruitAppLab</AssemblyName>
-    <JailbreakDir Condition="'$(JailbreakDir)' == ''">../.deps/iFruitJailbreak</JailbreakDir>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="$(JailbreakDir)/iFruit Jailbreak/iFruit Jailbreak.csproj" Private="false" />
+    <Reference Include="iFruit Jailbreak">
+      <HintPath>$(JailbreakDir)/iFruit Jailbreak.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="ScriptHookVDotNet3">
       <HintPath>$(ScriptHookVDotNetDir)/ScriptHookVDotNet3.dll</HintPath>
       <Private>false</Private>
