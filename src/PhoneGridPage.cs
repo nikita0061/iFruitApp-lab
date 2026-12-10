@@ -29,14 +29,16 @@ namespace iFruitAppLab
 
         internal bool TryOpen()
         {
-            using (var returnValue = new OutputArgument(-1))
+            // This native writes the render ID to an output buffer.
+            // ScriptHookVDotNet rejects a boxed int as an initial value.
+            using (var returnValue = new OutputArgument())
             {
                 Function.Call(Hash.GET_MOBILE_PHONE_RENDER_ID, returnValue);
                 _renderId = returnValue.GetResult<int>();
             }
 
             _defaultRenderId = Function.Call<int>(Hash.GET_DEFAULT_SCRIPT_RENDERTARGET_RENDER_ID);
-            if (_renderId < 0 || _renderId == _defaultRenderId)
+            if (_renderId <= 0 || _renderId == _defaultRenderId)
                 return false;
 
             _selected = 0;
