@@ -1,6 +1,6 @@
 # iFruitApp-lab
 
-Heftet Mod-Kontakte als einzelne Apps an den Handy-Startbildschirm von GTA V. Ein Druck auf die App löst den Anruf des verknüpften Kontakts aus. Öffnet die Zielmod bei einem Anruf ein Menü, erscheint es an der gewohnten Stelle.
+Zeigt angeheftete Mod-Kontakte mit ihren Kontaktbildern auf einer zusätzlichen Apps-Seite im Handy von GTA V. Die Seite ist vom Startbildschirm aus erreichbar. Ein Druck auf einen Eintrag löst den Anruf des verknüpften Kontakts aus. Öffnet die Zielmod bei einem Anruf ein Menü, erscheint es an der gewohnten Stelle.
 
 ## Installation
 
@@ -13,9 +13,13 @@ Das fertige ZIP gibt es unter [GitHub Releases](https://github.com/nikita0061/iF
 
 Falls du den ersten Prototyp schon installiert hast, stelle `iFruit Jailbreak.dll` und gegebenenfalls `iFruitAddon2.dll` aus deinen ursprünglichen Downloads oder deiner Sicherung wieder her. Die Datei `iFruitAppLab.xml` kannst du behalten. Wenn du von Jailbreaks iFruitAddon2-Kompatibilitätsschicht zum originalen iFruitAddon2 wechselst, entferne die alten Einträge für diese Kontakte aus der XML-Datei und hefte sie im Handy erneut an.
 
+Wenn du von v0.1.0 aktualisierst, starte GTA V einmal vollständig neu. Dadurch lädt das Spiel den Startbildschirm ohne die früheren Kacheln neu.
+
 ## Bedienung
 
-- Markiere einen Mod-Kontakt und drücke **R3** (rechten Stick eindrücken) oder **F10**. Kehre zum Startbildschirm des Handys zurück und öffne die App mit dem Namen des Kontakts.
+- Markiere einen Mod-Kontakt und drücke **R3** (rechten Stick eindrücken) oder **F10**. Öffne am Handy-Startbildschirm mit derselben Taste oder der linken Softkey-Taste **Apps**.
+- Blättere mit **Links/Rechts** oder scrolle mit **Hoch/Runter** beziehungsweise dem Mausrad. Die Seite zeigt bis zu fünf Kontakte mit ihren Bildern und lässt das GTA-Raster für deine normalen Apps frei.
+- Wähle einen Eintrag mit der normalen Bestätigungstaste. Mit **Zurück** kommst du zum GTA-Startbildschirm.
 - Drücke die Taste beim selben Kontakt erneut, um die Verknüpfung zu entfernen.
 - Unter `[Controls]` in `scripts/iFruitAppLab.ini` kannst du `PinKey` ändern. Lade danach die Skripte oder das Spiel neu.
 
@@ -25,13 +29,13 @@ Die Apps werden in `scripts/iFruitAppLab.xml` gespeichert. Ist die Zielmod spät
 
 Der Prototyp unterstützt Jailbreak-Kontakte einschließlich virtueller Einträge. Beim separat installierten originalen iFruitAddon2 kann er die Kontakte der zuletzt registrierten Telefoninstanz lesen und über deren öffentliche Methode `Call()` aufrufen. Für ältere iFruitAddon2-Versionen oder andere Telefoninstanzen kann diese Schnittstelle fehlen. Zeigt Jailbreak dabei einen Hinweis auf seine eigene Kompatibilitätsschicht, gilt für den Betrieb mit Bob74s Original die Installation oben.
 
-Jailbreak stellt die App-Kacheln bereit. Für den ausgewählten Kontakt und den Anruf greift der Adapter in iFruitAppLab auf interne Jailbreak-Schnittstellen zu. Referenzstand ist [8cf72f4](https://github.com/sruckstar/iFruitJailbreak/tree/8cf72f486d6a39d39d80c32b5158031cd73c60a1). Ändert ein Update diese Schnittstellen, kann für iFruitAppLab ein Adapter-Update nötig sein. Die Bibliotheken werden aus ihren eigenen Quellen aktualisiert.
+Für die Kontaktbilder verwendet iFruitAppLab dieselbe Ansicht wie das GTA-Telefonbuch. Für den ausgewählten Kontakt und den Anruf greift der Adapter auf Jailbreak-Schnittstellen zu. Referenzstand ist [8cf72f4](https://github.com/sruckstar/iFruitJailbreak/tree/8cf72f486d6a39d39d80c32b5158031cd73c60a1). Ändert ein Update diese Schnittstellen, kann für iFruitAppLab ein Adapter-Update nötig sein. Die Bibliotheken werden aus ihren eigenen Quellen aktualisiert.
 
 Verknüpfungen werden nach Quelle, Kontaktname und Kontaktbild wiedergefunden. Ändert eine Zielmod diese Angaben, hefte den Kontakt erneut an. Identische Kombinationen derselben Quelle werden als mehrdeutig behandelt.
 
-Jailbreak hat sechs App-Slots, die mit anderen Mods geteilt werden. Bei einem vollen Raster können angeheftete Apps einige GTA-Kacheln vorübergehend verdrängen. Die Apps verwenden das Telefonhörer-Symbol. Die Zielmod entscheidet über Anrufannahme, Wartezeit und darüber, wo ihr Menü erscheint.
+Die Zielmod entscheidet über Anrufannahme, Wartezeit und darüber, wo ihr Menü erscheint.
 
-Die unterstützten GTA-Versionen richten sich nach den App-Einträgen in der Versionsdatenbank von Jailbreak. Die erste Ausführung von Jailbreak kann die passende Datenbank herunterladen.
+Die unterstützten GTA-Versionen richten sich nach der Versionsdatenbank von Jailbreak. Die erste Ausführung von Jailbreak kann die passende Datenbank herunterladen.
 
 ## Build
 
@@ -48,7 +52,8 @@ Ein Versions-Tag wie `v0.1.0` startet den Release-Build in GitHub Actions. Der W
 ## Im Spiel prüfen
 
 1. Einen Jailbreak-Kontakt installieren, der beim Annehmen ein Menü öffnet. Den Kontakt zunächst normal anrufen.
-2. Den Kontakt per **F10** anheften und über die neue App anrufen. Das Mod-Menü sollte sich wie beim vorherigen Anruf öffnen. Nach einem Neustart denselben Test mit der gespeicherten App wiederholen.
-3. Mit **R3** entfernen und den Startbildschirm erneut öffnen. Die Kachel sollte verschwunden sein. Mit einem zweiten Kontakt sowie mit einem virtuellen Jailbreak-Kontakt wiederholen.
-4. Beim Klingeln eines Jailbreak-Kontakts über die Auflegen-Taste abbrechen und die App erneut öffnen. Danach einen regulären GTA-Kontakt über das Telefonbuch anrufen.
-5. Den Anruf über die App mit einem Kontakt aus dem separat installierten originalen iFruitAddon2 prüfen.
+2. Den Kontakt per **F10** anheften. Am Startbildschirm **Apps** öffnen und das Kontaktbild sowie den Anruf prüfen. Danach den Test nach einem Neustart wiederholen.
+3. Mindestens sechs Kontakte anheften. Vorwärts und zurück blättern und prüfen, ob alle GTA-Apps weiterhin auf dem Startbildschirm erscheinen.
+4. Einen angehefteten Kontakt im Telefonbuch mit **R3** entfernen. Die Apps-Seite erneut öffnen und sowohl den benachbarten Eintrag als auch die normale Zurück-Taste prüfen.
+5. Beim Klingeln eines Jailbreak-Kontakts über die Auflegen-Taste abbrechen und die App erneut öffnen. Danach einen regulären GTA-Kontakt über das Telefonbuch anrufen.
+6. Den Anruf über die Apps-Seite mit einem virtuellen Jailbreak-Kontakt und mit einem Kontakt aus dem separat installierten Original-iFruitAddon2 prüfen.

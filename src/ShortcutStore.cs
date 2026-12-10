@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Xml;
 using System.Xml.Linq;
-using iFruitJailbreak;
 
 namespace iFruitAppLab
 {
@@ -22,7 +21,6 @@ namespace iFruitAppLab
         internal string Name { get; }
         internal string Icon { get; }
         internal ContactSource Source { get; }
-        internal PhoneApp App { get; set; }
 
         internal bool Matches(Shortcut other) =>
             other != null && Source == other.Source && Name == other.Name && Icon == other.Icon;

@@ -1,0 +1,297 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using GTA;
+using GTA.Native;
+using iFruitJailbreak;
+
+namespace iFruitAppLab
+{
+    internal sealed class PhoneShortcutPage
+    {
+        private const int PageSize = 5;
+        private const int HomeView = 1;
+        private const int PortraitListView = 2;
+        private const int MoveUp = 1;
+        private const int MoveDown = 3;
+        private readonly JailbreakPhonebook _phone;
+        private readonly IReadOnlyList<Shortcut> _shortcuts;
+        private readonly HashSet<string> _requestedPictures = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _waitingForPictures = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private int _movie;
+        private int _homeKeyMovie;
+        private int _homeSelection;
+        private int _selected;
+        private int _nextPictureCheck;
+        private int _pictureCheckDeadline;
+
+        internal PhoneShortcutPage(JailbreakPhonebook phone, IReadOnlyList<Shortcut> shortcuts)
+        {
+            _phone = phone;
+            _shortcuts = shortcuts;
+        }
+
+        internal Shortcut Update(bool hotkeyPressed)
+        {
+            if (_movie == 0)
+            {
+                UpdateHome(hotkeyPressed);
+                return null;
+            }
+
+            if (!_phone.CanShowShortcutPage || !_phone.IsShortcutPage || _phone.Movie != _movie || _phone.HasNativeApp)
+            {
+                Close();
+                return null;
+            }
+
+            if (!JailbreakPhonebook.AllowsInput())
+                return null;
+
+            if (hotkeyPressed || _phone.BackPressed)
+            {
+                Close(consumeInput: true);
+                return null;
+            }
+
+            int currentPage = _selected / PageSize;
+            int lastPage = (_shortcuts.Count - 1) / PageSize;
+            int next = _selected;
+            if (Pressed(Control.PhoneLeft) && currentPage > 0)
+                next = (currentPage - 1) * PageSize;
+            else if (Pressed(Control.PhoneRight) && currentPage < lastPage)
+                next = (currentPage + 1) * PageSize;
+            else if (_phone.PagePressed && lastPage > 0)
+                next = ((currentPage + 1) % (lastPage + 1)) * PageSize;
+            else if (Pressed(Control.PhoneUp) || JailbreakPhonebook.ControlPressed(181))
+                next = Math.Max(0, _selected - 1);
+            else if (Pressed(Control.PhoneDown) || JailbreakPhonebook.ControlPressed(180))
+                next = Math.Min(_shortcuts.Count - 1, _selected + 1);
+
+            if (next != _selected)
+            {
+                int movement = next < _selected ? MoveUp : MoveDown;
+                _selected = next;
+                if (next / PageSize != currentPage)
+                    RenderPage();
+                else
+                    MoveCursor(movement);
+                return null;
+            }
+
+            if (!_phone.SelectPressed || _shortcuts.Count == 0)
+            {
+                RefreshLoadedPictures();
+                return null;
+            }
+
+            Shortcut selected = _shortcuts[_selected];
+            Close(consumeInput: true);
+            return selected;
+        }
+
+        private void UpdateHome(bool hotkeyPressed)
+        {
+            int movie = _phone.Movie;
+            bool showKey = _phone.IsHome && movie != 0 && _shortcuts.Count > 0 &&
+                _phone.CanShowShortcutPage && !_phone.HasNativePageKey &&
+                Function.Call<bool>(Hash.HAS_SCALEFORM_MOVIE_LOADED, movie);
+
+            if (!showKey)
+            {
+                HideHomeKey();
+                return;
+            }
+
+            if (_homeKeyMovie != movie)
+            {
+                SetSoftKey(movie, 1, true, SoftKey.Pages, "Apps");
+                _homeKeyMovie = movie;
+            }
+
+            if ((!hotkeyPressed && !_phone.PagePressed) || !_phone.CanEnterShortcutPage)
+                return;
+
+            _homeSelection = _phone.GridSelection;
+            _homeKeyMovie = 0;
+            _selected = 0;
+            _movie = movie;
+            _phone.EnterShortcutPage();
+            RenderPage();
+        }
+
+        internal void Close(bool consumeInput = false)
+        {
+            if (_movie != 0 && _phone.IsShortcutPage && !_phone.HasNativeApp)
+            {
+                if (_phone.Movie == _movie)
+                {
+                    // The home movie data and GTA's grid map were never changed.
+                    // Return to the same selection, with the original soft keys.
+                    _phone.ReturnFromShortcutPage(consumeInput);
+                    DisplayView(_movie, HomeView, _homeSelection);
+                    SetSoftKey(_movie, 1, false, SoftKey.Blank);
+                    SetSoftKey(_movie, 2, true, SoftKey.Select);
+                    SetSoftKey(_movie, 3, true, SoftKey.Back);
+                }
+                else
+                {
+                    _phone.PutPhoneAway();
+                }
+            }
+            _movie = 0;
+            HideHomeKey();
+            ReleasePictures();
+            _waitingForPictures.Clear();
+        }
+
+        private void HideHomeKey()
+        {
+            if (_homeKeyMovie != 0 && _phone.IsHome && _phone.Movie == _homeKeyMovie && !_phone.HasNativePageKey)
+                SetSoftKey(_homeKeyMovie, 1, false, SoftKey.Blank);
+            _homeKeyMovie = 0;
+        }
+
+        private void RenderPage(bool startPictureChecks = true)
+        {
+            if (!Begin(_movie, "SET_DATA_SLOT_EMPTY"))
+            {
+                Close();
+                return;
+            }
+
+            AddInt(PortraitListView);
+            End();
+
+            int currentPage = _selected / PageSize;
+            int pageStart = currentPage * PageSize;
+            int rows = Math.Min(PageSize, _shortcuts.Count - pageStart);
+            var neededPictures = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            _waitingForPictures.Clear();
+            for (int row = 0; row < rows; row++)
+            {
+                var shortcut = _shortcuts[pageStart + row];
+                string picture = string.IsNullOrEmpty(shortcut.Icon) ? ContactIcon.Default : shortcut.Icon;
+                if (!picture.StartsWith("CHAR_", StringComparison.OrdinalIgnoreCase))
+                {
+                    neededPictures.Add(picture);
+                    if (!PictureIsLoaded(picture))
+                    {
+                        _waitingForPictures.Add(picture);
+                        if (_requestedPictures.Add(picture))
+                            Function.Call(Hash.REQUEST_STREAMED_TEXTURE_DICT, picture, false);
+                    }
+                }
+                DrawRow(_movie, row, shortcut.Name, picture);
+            }
+            foreach (string picture in _requestedPictures)
+            {
+                if (!neededPictures.Contains(picture))
+                    ReleasePicture(picture);
+            }
+            _requestedPictures.IntersectWith(neededPictures);
+
+            DisplayView(_movie, PortraitListView);
+            for (int row = 0; row < _selected - pageStart; row++)
+                MoveCursor(MoveDown);
+
+            int pages = (_shortcuts.Count - 1) / PageSize + 1;
+            if (Begin(_movie, "SET_HEADER"))
+            {
+                AddText(pages == 1 ? "Apps" : $"Apps {currentPage + 1}/{pages}");
+                End();
+            }
+            SetSoftKey(_movie, 1, pages > 1, SoftKey.Pages, "Seite");
+            SetSoftKey(_movie, 2, true, SoftKey.Select);
+            SetSoftKey(_movie, 3, true, SoftKey.Back);
+
+            if (startPictureChecks)
+                _pictureCheckDeadline = Game.GameTime + 2500;
+            _nextPictureCheck = Game.GameTime + 150;
+        }
+
+        private void RefreshLoadedPictures()
+        {
+            if (_waitingForPictures.Count == 0 || Game.GameTime < _nextPictureCheck ||
+                Game.GameTime >= _pictureCheckDeadline)
+                return;
+
+            _nextPictureCheck = Game.GameTime + 150;
+            if (_waitingForPictures.Any(PictureIsLoaded))
+                RenderPage(startPictureChecks: false);
+        }
+
+        private static void DrawRow(int movie, int row, string name, string picture)
+        {
+            if (!Begin(movie, "SET_DATA_SLOT"))
+                return;
+
+            AddInt(PortraitListView);
+            AddInt(row);
+            AddInt(0);
+            AddText(name);
+            AddText(name);
+            AddText(picture);
+            End();
+        }
+
+        private static void DisplayView(int movie, int view, int? row = null)
+        {
+            if (!Begin(movie, "DISPLAY_VIEW"))
+                return;
+            AddInt(view);
+            if (row.HasValue)
+                AddInt(row.Value);
+            End();
+        }
+
+        private void MoveCursor(int direction)
+        {
+            if (!Begin(_movie, "SET_INPUT_EVENT"))
+                return;
+            AddInt(direction);
+            End();
+        }
+
+        private static void SetSoftKey(int movie, int button, bool visible, int icon, string label = null)
+        {
+            if (!Begin(movie, "SET_SOFT_KEYS"))
+                return;
+            AddInt(button);
+            AddInt(visible ? 1 : 0);
+            AddInt(icon);
+            if (label != null)
+                AddText(label);
+            End();
+        }
+
+        private void ReleasePictures()
+        {
+            foreach (string picture in _requestedPictures)
+                ReleasePicture(picture);
+            _requestedPictures.Clear();
+        }
+
+        private static void ReleasePicture(string picture) =>
+            Function.Call(Hash.SET_STREAMED_TEXTURE_DICT_AS_NO_LONGER_NEEDED, picture);
+
+        private static bool PictureIsLoaded(string picture) =>
+            Function.Call<bool>(Hash.HAS_STREAMED_TEXTURE_DICT_LOADED, picture);
+
+        private static bool Pressed(Control control) => JailbreakPhonebook.ControlPressed((int)control);
+
+        private static bool Begin(int movie, string method) =>
+            Function.Call<bool>(Hash.BEGIN_SCALEFORM_MOVIE_METHOD, movie, method);
+
+        private static void AddInt(int value) => Function.Call(Hash.SCALEFORM_MOVIE_METHOD_ADD_PARAM_INT, value);
+
+        private static void AddText(string text)
+        {
+            Function.Call(Hash.BEGIN_TEXT_COMMAND_SCALEFORM_STRING, "CELL_2000");
+            Function.Call(Hash.ADD_TEXT_COMPONENT_SUBSTRING_PLAYER_NAME, text);
+            Function.Call(Hash.END_TEXT_COMMAND_SCALEFORM_STRING);
+        }
+
+        private static void End() => Function.Call(Hash.END_SCALEFORM_MOVIE_METHOD);
+    }
+}

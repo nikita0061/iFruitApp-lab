@@ -15,10 +15,12 @@ namespace iFruitAppLab
         private const BindingFlags StaticMembers =
             BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
         private const int FrontendInputGroup = 2;
+        private const int NativeContactsApp = 0;
         private readonly Type _memory = typeof(appContacts).Assembly.GetType("iFruitJailbreak.GtaMemory", true);
         private readonly int _phoneState;
         private readonly int _contactListState;
         private readonly int _homeState;
+        private readonly int _phoneAwayState;
         private readonly int _dialingState;
         private readonly int _inCallState;
         private readonly int _phoneOwner;
@@ -32,6 +34,11 @@ namespace iFruitAppLab
         private readonly int _debounce;
         private readonly int _select;
         private readonly int _back;
+        private readonly int _pageKey;
+        private readonly int _gridSelection;
+        private readonly int _appLoadingMask;
+        private readonly int _selectedApp;
+        private readonly int _nativeAppThread;
         private readonly int _rowMap;
         private readonly int _rowCount;
         private readonly int _maxOwners;
@@ -39,6 +46,13 @@ namespace iFruitAppLab
         private readonly int _contactsScript = Game.GenerateHash("appcontacts");
         private readonly IDictionary _slots;
         private readonly IDictionary _virtualContacts;
+        private readonly IDictionary _registeredApps;
+        private readonly Func<int, int, int> _appSlotField;
+        private readonly int _appSlots;
+        private readonly int _appScriptHashOffset;
+        private readonly int _appPositionOffset;
+        private readonly int _hiddenAppPosition;
+        private readonly int _legacyScriptHash;
         private readonly Func<int, int> _virtualAtRow = Bind<Func<int, int>>("VirtualAtRow");
         private readonly Func<List<int>> _visibleVirtual = Bind<Func<List<int>>>("VisibleVirtualContacts");
         private readonly Func<int, int, int> _readPresence = Bind<Func<int, int, int>>("ReadPresence");
@@ -58,6 +72,7 @@ namespace iFruitAppLab
             _phoneState = Index("PhoneStateGlobal");
             _contactListState = Index("PhoneStateContactList");
             _homeState = Index("PhoneStateHomeScreenVisible");
+            _phoneAwayState = Index("PhoneStateHomeScreen");
             _dialingState = Index("PhoneStateDialing");
             _inCallState = Index("PhoneStateInCall");
             _phoneOwner = Index("PhoneOwnerIndex");
@@ -71,12 +86,28 @@ namespace iFruitAppLab
             _debounce = Index("PhoneInputDebounceGlobal");
             _select = Index("PhoneSelectControlGlobal");
             _back = Index("PhoneBackControlGlobal");
+            // Same field as Global_21621 in the Legacy flashhand page handler.
+            _pageKey = _phoneOwner - 28;
+            _gridSelection = Index("AppGridSelectionGlobal");
+            _appLoadingMask = 1 << Index("AppLoadingBit");
+            _selectedApp = Index("SelectedAppGlobal");
+            _nativeAppThread = _phoneOwner - 2;
             _rowMap = Index("ContactListRowMapBase");
             _rowCount = Index("ContactListRowCount");
             _maxOwners = Index("MaxPhoneOwners");
             _listed = Index("PhonebookListed");
             _slots = (IDictionary)ReadField(typeof(appContacts), "_slotInfo");
             _virtualContacts = (IDictionary)ReadField(typeof(appContacts), "_virtual");
+            if (appHome.Supported)
+            {
+                _registeredApps = (IDictionary)ReadField(typeof(appHome), "_apps");
+                _appSlotField = Bind<Func<int, int, int>>(_memory, "AppSlotField");
+                _appSlots = Index("AppSlotCount");
+                _appScriptHashOffset = Index("AppSlotScriptHashOffset");
+                _appPositionOffset = Index("AppSlotPositionOffset");
+                _hiddenAppPosition = Index("AppPositionHidden");
+                _legacyScriptHash = Game.GenerateHash("ifruit_jb_app");
+            }
             var getter = typeof(appContacts).GetProperty("ActiveCallSlot", StaticMembers)?.GetGetMethod(true);
             _activeCall = getter?.CreateDelegate(typeof(Func<int>)) as Func<int>
                 ?? throw new MissingMemberException(typeof(appContacts).FullName, "ActiveCallSlot");
@@ -85,7 +116,40 @@ namespace iFruitAppLab
         internal bool IsBrowsing => Read(_phoneState) == _contactListState && NormalPhoneMode() &&
             Function.Call<int>(Hash.GET_NUMBER_OF_THREADS_RUNNING_THE_SCRIPT_WITH_THIS_HASH, _contactsScript) > 0;
 
-        internal bool CanCallFromHome => Read(_phoneState) == _homeState && Read(_movie) != 0 &&
+        internal int Movie => Read(_movie);
+        internal bool IsHome => Read(_phoneState) == _homeState;
+        internal bool IsShortcutPage => Read(_phoneState) == _contactListState &&
+            Read(_selectedApp) == NativeContactsApp && (Read(_flags) & _appLoadingMask) == 0;
+        internal bool SelectPressed => ControlPressed(Read(_select));
+        internal bool BackPressed => ControlPressed(Read(_back));
+        internal bool PagePressed => ControlPressed(Read(_pageKey));
+        internal bool HasNativePageKey => (Read(_flags) & (1 << 17)) != 0;
+        internal bool HasNativeApp => Function.Call<bool>(Hash.IS_THREAD_ACTIVE, Read(_nativeAppThread));
+        internal bool CanShowShortcutPage => NormalPhoneMode() && (Read(_flags) & _appLoadingMask) == 0;
+        internal bool CanEnterShortcutPage => IsHome && Movie != 0 && !HasNativePageKey &&
+            CanShowShortcutPage && !HasNativeApp && Read(_debounce) == 0 &&
+            !SelectPressed && !BackPressed && AllowsInput();
+        internal int GridSelection => Math.Max(0, Math.Min(Read(_gridSelection), 8));
+
+        internal void EnterShortcutPage()
+        {
+            // A top-level screen retains GTA's own Back handling as a
+            // fallback. The native app ID keeps Jailbreak's app dispatcher
+            // idle, and no script is requested for this screen.
+            Write(_selectedApp, NativeContactsApp);
+            Write(_phoneState, _contactListState);
+        }
+
+        internal void PutPhoneAway() => Write(_phoneState, _phoneAwayState);
+
+        internal void ReturnFromShortcutPage(bool consumeInput)
+        {
+            if (consumeInput)
+                Write(_debounce, 1);
+            Write(_phoneState, _homeState);
+        }
+
+        internal bool CanCallFromHome => IsHome && Movie != 0 &&
             _activeCall() < 0 && NormalPhoneMode() && _callLockAllows() && AllowsInput() &&
             !Function.Call<bool>(Hash.IS_PLAYER_CLIMBING, Game.Player.Handle);
 
@@ -177,6 +241,7 @@ namespace iFruitAppLab
 
         internal void Update()
         {
+            RecoverOrphanedApp();
             if (_shortcutContact >= 0)
             {
                 if (!OwnsShortcutCall())
@@ -188,6 +253,28 @@ namespace iFruitAppLab
                 }
             }
             appContacts.Update();
+        }
+
+        // v0.1.0 registered individual tiles. If the movie or app table
+        // survived a script reload, a removed tile can still ask GTA to load
+        // Jailbreak's placeholder script. Only handle slots with no owner.
+        private void RecoverOrphanedApp()
+        {
+            if (_registeredApps == null || Read(_phoneState) != _contactListState)
+                return;
+
+            int flags = Read(_flags);
+            if ((flags & _appLoadingMask) == 0)
+                return;
+
+            int slot = Read(_selectedApp);
+            if (slot < 0 || slot >= _appSlots || _registeredApps.Contains(slot) ||
+                Read(_appSlotField(slot, _appScriptHashOffset)) != _legacyScriptHash)
+                return;
+
+            Write(_appSlotField(slot, _appPositionOffset), _hiddenAppPosition);
+            Write(_flags, flags & ~_appLoadingMask);
+            PutPhoneAway();
         }
 
         internal void Stop()
@@ -232,7 +319,7 @@ namespace iFruitAppLab
                 (Read(_flags2) & _specialModeMask) == 0 && Read(_incoming) == 0;
         }
 
-        private static bool ControlPressed(int id)
+        internal static bool ControlPressed(int id)
         {
             return id >= 0 && id <= 400 &&
                 (Function.Call<bool>(Hash.IS_CONTROL_JUST_PRESSED, FrontendInputGroup, id) ||
@@ -247,10 +334,12 @@ namespace iFruitAppLab
             return field.GetValue(null);
         }
 
-        private static T Bind<T>(string name) where T : Delegate
+        private static T Bind<T>(string name) where T : Delegate => Bind<T>(typeof(appContacts), name);
+
+        private static T Bind<T>(Type type, string name) where T : Delegate
         {
-            var method = typeof(appContacts).GetMethod(name, StaticMembers)
-                ?? throw new MissingMethodException(typeof(appContacts).FullName, name);
+            var method = type.GetMethod(name, StaticMembers)
+                ?? throw new MissingMethodException(type.FullName, name);
             return (T)method.CreateDelegate(typeof(T));
         }
 

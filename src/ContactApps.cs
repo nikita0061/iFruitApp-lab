@@ -7,7 +7,6 @@ using System.Windows.Forms;
 using System.Xml;
 using GTA;
 using GTA.Native;
-using iFruitJailbreak;
 
 namespace iFruitAppLab
 {
@@ -19,10 +18,10 @@ namespace iFruitAppLab
         private readonly Keys _pinKey;
         private List<Shortcut> _shortcuts = new List<Shortcut>();
         private JailbreakPhonebook _phonebook;
+        private PhoneShortcutPage _page;
         private OriginalAddonContacts _originalAddon;
         private bool _pinKeyWasDown;
         private bool _canSave;
-        private int _nextRestoreAttempt;
 
         public ContactApps()
         {
@@ -35,7 +34,10 @@ namespace iFruitAppLab
         private void OnTick(object sender, EventArgs e)
         {
             if (Game.IsLoading || Function.Call<bool>(Hash.NETWORK_IS_GAME_IN_PROGRESS))
+            {
+                _page?.Close();
                 return;
+            }
 
             if (_phonebook == null)
             {
@@ -44,12 +46,6 @@ namespace iFruitAppLab
 
                 try
                 {
-                    if (!appHome.Supported)
-                    {
-                        Notify("Startbildschirm-Apps sind auf diesem GTA-Build nicht verfügbar.");
-                        Tick -= OnTick;
-                        return;
-                    }
                     _phonebook = new JailbreakPhonebook();
                 }
                 catch (Exception ex) when (ex is MissingMemberException || ex is TypeLoadException ||
@@ -71,12 +67,10 @@ namespace iFruitAppLab
                 }
 
                 _pinKeyWasDown = IsPinKeyDown();
+                _page = new PhoneShortcutPage(_phonebook, _shortcuts);
             }
 
             _phonebook.Update();
-            RestoreApps();
-            appHome.Update();
-            OpenPressedApp();
             if (_phonebook.TakeSelection(out int row))
                 ToggleContactAtRow(row);
 
@@ -86,6 +80,10 @@ namespace iFruitAppLab
                 Function.Call<bool>(Hash.IS_DISABLED_CONTROL_JUST_PRESSED, FrontendInputGroup, FrontendRightStick);
             _pinKeyWasDown = pinKeyDown;
 
+            Shortcut selected = _page.Update(pinPressed);
+            if (selected != null)
+                CallShortcut(selected);
+
             if (pinPressed && _phonebook.IsBrowsing)
                 _phonebook.CaptureSelection();
         }
@@ -93,44 +91,6 @@ namespace iFruitAppLab
         private bool IsPinKeyDown()
         {
             return _pinKey != Keys.None && Game.IsKeyPressed(_pinKey);
-        }
-
-        private void RestoreApps()
-        {
-            if (Game.GameTime < _nextRestoreAttempt)
-                return;
-
-            _nextRestoreAttempt = Game.GameTime + 2000;
-            foreach (var shortcut in _shortcuts)
-            {
-                if (shortcut.App == null)
-                    shortcut.App = RegisterApp(shortcut.Name);
-            }
-        }
-
-        private static PhoneApp RegisterApp(string name)
-        {
-            // A short fallback fits the label that GTA borrows during its
-            // rebuild. Jailbreak then paints the full contact name itself.
-            var app = appHome.RegisterIcon("App", PhoneIcon.Call, page: 1);
-            if (app != null)
-            {
-                app.Rename(name);
-                app.MayReplaceGameApp = true;
-            }
-            return app;
-        }
-
-        private void OpenPressedApp()
-        {
-            foreach (var shortcut in _shortcuts)
-            {
-                if (shortcut.App == null || !shortcut.App.JustOpened())
-                    continue;
-
-                CallShortcut(shortcut);
-                return;
-            }
         }
 
         private void CallShortcut(Shortcut shortcut)
@@ -201,7 +161,6 @@ namespace iFruitAppLab
             {
                 if (TrySave(_shortcuts.Where(shortcut => shortcut != existing)))
                 {
-                    appHome.Remove(existing.App);
                     _shortcuts.Remove(existing);
                     Notify("Verknüpfung entfernt.");
                 }
@@ -217,19 +176,8 @@ namespace iFruitAppLab
                 return;
             }
 
-            var app = RegisterApp(entry.Name);
-            if (app == null)
-            {
-                Notify("Kein App-Slot auf dem Startbildschirm frei.");
-                return;
-            }
-
-            entry.App = app;
             if (!TrySave(_shortcuts.Concat(new[] { entry })))
-            {
-                appHome.Remove(app);
                 return;
-            }
 
             _shortcuts.Add(entry);
             Notify("Verknüpfung gespeichert.");
@@ -265,9 +213,8 @@ namespace iFruitAppLab
             if (_phonebook == null)
                 return;
 
+            _page?.Close();
             _phonebook.Stop();
-            foreach (var shortcut in _shortcuts)
-                appHome.Remove(shortcut.App);
         }
     }
 }
