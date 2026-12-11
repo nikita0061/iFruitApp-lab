@@ -51,7 +51,7 @@ Die XML speichert deine manuell angehefteten Apps. Löst du eine Anheftung, kann
 
 Setze `EnableHomeGrid=true` und lade die Skripte oder GTA V neu. Markiere auf dem GTA-Startbildschirm eine Kachel in der rechten Spalte und drücke nochmals **Rechts**. Dahinter stehen deine angehefteten Kontakte in eigenen Seiten mit bis zu neun Kacheln. Blättere am Seitenrand mit **Links/Rechts**. Links am Rand der ersten Seite oder mit **Zurück** kommst du zum GTA-Startbildschirm.
 
-Das Raster verwendet den vorhandenen Handybildschirm mit dem eingestellten GTA-Hintergrund. Dieser Testbuild zeichnet die Originalbilder der Kontakte auf die Kacheln und schneidet rechteckige Bilder mittig quadratisch zu. Solange ein Bild lädt oder die Handy-Zeichenfläche fehlt, zeigt die betreffende Kachel das GTA-Telefonsymbol. Der linke Softkey **Apps** öffnet die Liste mit den Kontaktbildern. Beide Ansichten verwenden dieselben Verknüpfungen.
+Das Raster verwendet den vorhandenen Handybildschirm mit dem eingestellten GTA-Hintergrund. Auf den Zusatzseiten bleiben freie Plätze leer. Jede Verknüpfung zeigt ihr Kontaktbild, sobald es geladen ist. Rechteckige Bilder werden mittig quadratisch zugeschnitten. Solange das Bild lädt oder falls es fehlt, zeigt die betreffende Kachel das GTA-Telefonsymbol. Der linke Softkey **Apps** öffnet die Liste mit den Kontaktbildern. Beide Ansichten verwenden dieselben Verknüpfungen.
 
 Falls im Raster weiterhin GTA-Symbole erscheinen oder die Bilder verrutschen, schick einen Screenshot und `scripts/iFruitAppLab.Portraits.log`. Das Log enthält die IDs der Zeichenflächen und die Anzahl der zum Zeichnen verfügbaren Bilder pro Seite.
 

@@ -36,6 +36,7 @@ namespace iFruitAppLab
         private readonly PhoneGridPortraits _portraits;
         private int _movie;
         private int _selected;
+        private int _portraitCells;
 
         internal PhoneGridPage(JailbreakPhonebook phone, IReadOnlyList<Shortcut> shortcuts, LabSettings settings)
         {
@@ -54,7 +55,10 @@ namespace iFruitAppLab
             _phone.EnterShortcutPage();
             _movie = movie;
             _selected = 0;
-            return DrawPage();
+            if (!PaintPage(pageChanged: true, selectionChanged: true))
+                return false;
+            _portraits?.Draw();
+            return true;
         }
 
         internal Shortcut Update(out bool returnToHome)
@@ -112,12 +116,9 @@ namespace iFruitAppLab
             if (returnToHome)
                 return null;
 
-            bool pageChanged = next / PageSize != page;
+            bool selectionChanged = next != _selected;
             _selected = next;
-            if (pageChanged)
-                returnToHome = !DrawPage();
-            else if (next != first + cell)
-                returnToHome = !ShowSelection();
+            returnToHome = !PaintPage(next / PageSize != page, selectionChanged);
             if (!returnToHome)
                 _portraits?.Draw();
             return null;
@@ -130,8 +131,9 @@ namespace iFruitAppLab
 
             int movie = _movie;
             _movie = 0;
+            _portraitCells = 0;
             _portraits?.Close();
-            if (_phone.Movie != movie || !ClearTiles(movie))
+            if (_phone.Movie != movie)
                 return false;
 
             // Repaint from the real grid mapping. It was never changed by
@@ -139,32 +141,49 @@ namespace iFruitAppLab
             // remain in sync.
             for (int cell = 0; cell < PageSize; cell++)
             {
-                if (_phone.TryReadHomeTile(cell, out HomeTile tile) && !SetTile(movie, cell, tile))
+                bool painted = _phone.TryReadHomeTile(cell, out HomeTile tile)
+                    ? SetTile(movie, cell, tile)
+                    : ClearTile(movie, cell);
+                if (!painted)
                     return false;
             }
             return true;
         }
 
-        private bool DrawPage()
+        private bool PaintPage(bool pageChanged, bool selectionChanged)
         {
-            // Use the existing phone movie and its native home-screen view.
-            // The data slots describe tiles. The movie still draws the
-            // player's wallpaper, status bar, theme and selection itself.
-            if (!ClearTiles(_movie))
-                return false;
-
             int first = _selected / PageSize * PageSize;
             int count = Math.Min(PageSize, _shortcuts.Count - first);
-            for (int cell = 0; cell < count; cell++)
+            if (pageChanged)
+                _portraits?.SetPage(_shortcuts, first, count);
+
+            int portraitCells = _portraits?.Refresh() ?? 0;
+            int changedCells = _portraitCells ^ portraitCells;
+            if (!pageChanged && !selectionChanged && changedCells == 0)
+                return true;
+
+            for (int cell = 0; cell < PageSize; cell++)
             {
-                var tile = new HomeTile(PhoneIcon.Call, 0, _shortcuts[first + cell].Name, 255, isGxtLabel: false);
+                if (cell >= count)
+                {
+                    if (pageChanged && !ClearTile(_movie, cell))
+                        return false;
+                    continue;
+                }
+
+                int cellBit = 1 << cell;
+                if (!pageChanged && (changedCells & cellBit) == 0)
+                    continue;
+
+                // Keep the label and selection in GTA's home view. Fade out
+                // its icon only when this cell has a portrait to draw.
+                int opacity = (portraitCells & cellBit) != 0 ? 0 : 255;
+                var tile = new HomeTile(PhoneIcon.Call, 0, _shortcuts[first + cell].Name, opacity, isGxtLabel: false);
                 if (!SetTile(_movie, cell, tile))
                     return false;
             }
-            if (!ShowSelection())
-                return false;
-            _portraits?.SetPage(_shortcuts, first, count);
-            return true;
+            _portraitCells = portraitCells;
+            return ShowSelection();
         }
 
         private bool ShowSelection()
@@ -177,11 +196,14 @@ namespace iFruitAppLab
             return true;
         }
 
-        private static bool ClearTiles(int movie)
+        private static bool ClearTile(int movie, int cell)
         {
-            if (!Begin(movie, "SET_DATA_SLOT_EMPTY"))
+            // Clearing the data array alone leaves old sprites on some
+            // phone themes. An undefined icon explicitly hides this cell.
+            if (!Begin(movie, "SET_DATA_SLOT"))
                 return false;
             AddInt(HomeView);
+            AddInt(cell);
             End();
             return true;
         }

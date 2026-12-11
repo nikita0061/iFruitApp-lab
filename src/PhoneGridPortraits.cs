@@ -28,6 +28,7 @@ namespace iFruitAppLab
         private int _nextTargetCheck;
         private int _nextPictureCheck;
         private int _lastReadyCount = -1;
+        private int _readyCells;
 
         internal PhoneGridPortraits(int pageSize, int columns)
         {
@@ -88,18 +89,24 @@ namespace iFruitAppLab
             }
             _nextPictureCheck = Game.GameTime;
             _lastReadyCount = -1;
+            _readyCells = 0;
         }
 
-        internal void Draw()
+        internal int Refresh()
         {
             int now = Game.GameTime;
             if (now >= _nextTargetCheck)
                 CaptureTarget();
             if (!_canDraw)
-                return;
+                return 0;
             if (now >= _nextPictureCheck)
                 RefreshPictures(now);
-            if (_lastReadyCount <= 0)
+            return _readyCells;
+        }
+
+        internal void Draw()
+        {
+            if (!_canDraw || _readyCells == 0)
                 return;
 
             Function.Call(Hash.SET_TEXT_RENDER_ID, _target);
@@ -143,6 +150,7 @@ namespace iFruitAppLab
                 ReleasePicture(entry.Key, entry.Value);
             _pictures.Clear();
             _count = 0;
+            _readyCells = 0;
             _nextTargetCheck = 0;
         }
 
@@ -177,9 +185,15 @@ namespace iFruitAppLab
             }
 
             int ready = 0;
+            _readyCells = 0;
             for (int cell = 0; cell < _count; cell++)
+            {
                 if (_pictures[_tiles[cell]].IsReady)
+                {
+                    _readyCells |= 1 << cell;
                     ready++;
+                }
+            }
 
             if (ready != _lastReadyCount)
                 Log($"Grid page {_first / _tiles.Length + 1}: {ready}/{_count} portraits ready to draw.");
