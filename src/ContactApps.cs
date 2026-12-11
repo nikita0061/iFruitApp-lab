@@ -14,6 +14,7 @@ namespace iFruitAppLab
     {
         private readonly ShortcutStore _store = new ShortcutStore(Path.Combine("scripts", "iFruitAppLab.xml"));
         private readonly LabSettings _settings;
+        private readonly List<Shortcut> _appEntries = new List<Shortcut>();
         private List<Shortcut> _shortcuts = new List<Shortcut>();
         private JailbreakPhonebook _phonebook;
         private PhoneShortcutPage _page;
@@ -66,7 +67,9 @@ namespace iFruitAppLab
 
                 _pinKeyWasDown = IsKeyDown(_settings.PinKey);
                 _openAppsKeyWasDown = IsKeyDown(_settings.OpenAppsKey);
-                _page = new PhoneShortcutPage(_phonebook, _shortcuts, _settings);
+                var entries = _settings.AutoAddModContacts ? _appEntries : _shortcuts;
+                _page = new PhoneShortcutPage(_phonebook, entries, _settings,
+                    _settings.AutoAddModContacts ? RefreshAutomaticApps : null);
             }
 
             _phonebook.Update();
@@ -92,6 +95,27 @@ namespace iFruitAppLab
         }
 
         private static bool IsKeyDown(Keys key) => key != Keys.None && Game.IsKeyPressed(key);
+
+        private void RefreshAutomaticApps()
+        {
+            var registered = _phonebook.RegisteredContacts();
+            var addon = _originalAddon ??= OriginalAddonContacts.Discover();
+            if (addon != null)
+                registered = registered.Concat(addon.RegisteredContacts());
+
+            var pinned = new HashSet<(ContactSource, string, string)>(_shortcuts.Select(entry => entry.Identity));
+            // Call resolution requires a unique identity across the source registry.
+            var automatic = registered.GroupBy(contact => contact.Entry.Identity)
+                .Where(group => !pinned.Contains(group.Key) && group.Count() == 1)
+                .Select(group => group.First())
+                .Where(contact => contact.Listed)
+                .Select(contact => contact.Entry)
+                .OrderBy(entry => entry.Name, StringComparer.CurrentCultureIgnoreCase);
+
+            _appEntries.Clear();
+            _appEntries.AddRange(_shortcuts);
+            _appEntries.AddRange(automatic);
+        }
 
         private void CallShortcut(Shortcut shortcut)
         {

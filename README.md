@@ -37,8 +37,15 @@ Bearbeite `scripts/iFruitAppLab.ini` und lade danach die Skripte oder das Spiel 
 | `[Phone]` | `ItemsPerPage` | `5` | 1 bis 5 Kontakte je Seite in der Softkey-Liste |
 | `[Phone]` | `EnableHomeGrid` | `false` | Zusätzliche 3×3-Apps-Seiten rechts vom GTA-Startbildschirm |
 | `[Phone]` | `EnableGridPortraits` | `true` | Originalbilder der Kontakte auf den Rasterseiten ausprobieren |
+| `[Phone]` | `AutoAddModContacts` | `false` | Verfügbare Mod-Kontakte automatisch als Apps anzeigen |
 
 Für den Controller stehen `R3`, `L3`, `X`, `Y`, `LB`, `RB`, `LT` und `RT` zur Wahl. `None` deaktiviert eine einzelne Belegung. Ein vorhandener `[Controls]`-Eintrag mit `PinKey` gilt als Standard für beide Tastaturfunktionen, bis du sie unter `[Keyboard]` separat festlegst.
+
+### Mod-Kontakte automatisch anzeigen
+
+Setze `AutoAddModContacts=true` unter `[Phone]` und lade die Skripte oder GTA V neu. In der Softkey-Liste und auf den optionalen Rasterseiten erscheinen zuerst deine angehefteten Apps, danach die verfügbaren Kontakte aus iFruit Jailbreak und der erkannten originalen iFruitAddon2-Instanz. Die zusätzlichen Einträge werden alphabetisch sortiert. Kontakte, die eine Mod später anmeldet, erscheinen beim nächsten Öffnen der App-Ansicht.
+
+Die XML speichert deine manuell angehefteten Apps. Löst du eine Anheftung, kann der Kontakt weiterhin unter den automatisch erkannten Apps erscheinen. Mit `AutoAddModContacts=false` zeigt iFruitAppLab wieder deine manuelle Auswahl.
 
 ### Zusätzliches 3×3-Raster
 

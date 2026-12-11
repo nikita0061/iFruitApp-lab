@@ -13,10 +13,12 @@ namespace iFruitAppLab
         private const int PortraitListView = 2;
         private const int MoveUp = 1;
         private const int MoveDown = 3;
+        private const int AutomaticRefreshMs = 1000;
         private readonly JailbreakPhonebook _phone;
         private readonly IReadOnlyList<Shortcut> _shortcuts;
         private readonly LabSettings _settings;
         private readonly PhoneGridPage _grid;
+        private readonly Action _refreshEntries;
         private readonly HashSet<string> _requestedPictures = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _waitingForPictures = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private int _movie;
@@ -28,13 +30,16 @@ namespace iFruitAppLab
         private bool _showingGrid;
         private int _nextPictureCheck;
         private int _pictureCheckDeadline;
+        private int _nextEntriesRefresh;
 
-        internal PhoneShortcutPage(JailbreakPhonebook phone, IReadOnlyList<Shortcut> shortcuts, LabSettings settings)
+        internal PhoneShortcutPage(JailbreakPhonebook phone, IReadOnlyList<Shortcut> shortcuts, LabSettings settings,
+            Action refreshEntries)
         {
             _phone = phone;
             _shortcuts = shortcuts;
             _settings = settings;
             _grid = new PhoneGridPage(phone, shortcuts, settings);
+            _refreshEntries = refreshEntries;
         }
 
         internal Shortcut Update(bool hotkeyPressed)
@@ -129,7 +134,7 @@ namespace iFruitAppLab
         private void UpdateHome(bool hotkeyPressed)
         {
             int movie = _phone.Movie;
-            bool canShowPage = _phone.IsHome && movie != 0 && _shortcuts.Count > 0 &&
+            bool canShowPage = _phone.IsHome && movie != 0 && (_refreshEntries != null || _shortcuts.Count > 0) &&
                 _phone.CanShowShortcutPage && !_phone.HasNativePageKey &&
                 Function.Call<bool>(Hash.HAS_SCALEFORM_MOVIE_LOADED, movie);
 
@@ -142,12 +147,29 @@ namespace iFruitAppLab
 
             // GTA may already have wrapped its highlight on this frame's
             // Right press. Use the cell observed before the press.
+            bool sameHome = _trackedHomeMovie == movie;
             int previousSelection = _trackedHomeSelection;
-            bool gridPressed = _settings.EnableHomeGrid && _trackedHomeMovie == movie &&
+            bool gridPressed = _settings.EnableHomeGrid && sameHome &&
                 previousSelection % PhoneGridPage.Columns == PhoneGridPage.Columns - 1 &&
                 _phone.HomeRightPressed;
+            bool softKeyPressed = _settings.UsePhoneSoftKey && _phone.PagePressed;
+            bool openRequested = hotkeyPressed || softKeyPressed || gridPressed;
+
+            // While an app view is open, keep its entries and selection stable.
+            // An open request uses a fresh snapshot even between periodic checks.
+            if (_refreshEntries != null && (!sameHome || openRequested || Game.GameTime >= _nextEntriesRefresh))
+            {
+                _refreshEntries();
+                _nextEntriesRefresh = Game.GameTime + AutomaticRefreshMs;
+            }
+
             _trackedHomeSelection = _phone.GridSelection;
             _trackedHomeMovie = movie;
+            if (_shortcuts.Count == 0)
+            {
+                HideHomeKey();
+                return;
+            }
 
             if (_settings.UsePhoneSoftKey && _homeKeyMovie != movie)
             {
@@ -155,8 +177,7 @@ namespace iFruitAppLab
                 _homeKeyMovie = movie;
             }
 
-            bool softKeyPressed = _settings.UsePhoneSoftKey && _phone.PagePressed;
-            if ((!hotkeyPressed && !softKeyPressed && !gridPressed) || !_phone.CanEnterShortcutPage)
+            if (!openRequested || !_phone.CanEnterShortcutPage)
                 return;
 
             bool openGrid = gridPressed;

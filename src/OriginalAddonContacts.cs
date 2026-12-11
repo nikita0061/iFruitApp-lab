@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Reflection;
 
 namespace iFruitAppLab
@@ -66,6 +67,23 @@ namespace iFruitAppLab
                     return ReadIdentity(contact);
             }
             return null;
+        }
+
+        internal IEnumerable<(Shortcut Entry, bool Listed)> RegisteredContacts()
+        {
+            var contacts = CurrentContacts();
+            if (contacts == null)
+                yield break;
+
+            foreach (var contact in contacts)
+            {
+                if (contact == null)
+                    continue;
+
+                Shortcut entry = ReadIdentity(contact);
+                if (entry != null)
+                    yield return (entry, (int)_index.GetValue(contact) >= 0);
+            }
         }
 
         internal object Resolve(Shortcut shortcut)

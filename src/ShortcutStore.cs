@@ -21,9 +21,9 @@ namespace iFruitAppLab
         internal string Name { get; }
         internal string Icon { get; }
         internal ContactSource Source { get; }
+        internal (ContactSource Source, string Name, string Icon) Identity => (Source, Name, Icon);
 
-        internal bool Matches(Shortcut other) =>
-            other != null && Source == other.Source && Name == other.Name && Icon == other.Icon;
+        internal bool Matches(Shortcut other) => other != null && Identity == other.Identity;
     }
 
     internal sealed class ShortcutStore

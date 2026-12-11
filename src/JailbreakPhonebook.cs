@@ -301,8 +301,21 @@ namespace iFruitAppLab
             if (contact < 0 && row >= 0 && row < _rowCount)
                 contact = Read(_rowMap + 1 + row);
 
-            return IsListed(contact) ?
-                new Shortcut(appContacts.GetContactName(contact), appContacts.GetContactIcon(contact)) : null;
+            return IsListed(contact) ? ReadIdentity(contact) : null;
+        }
+
+        internal IEnumerable<(Shortcut Entry, bool Listed)> RegisteredContacts()
+        {
+            int owner = Read(_phoneOwner);
+            if (owner < 0 || owner >= _maxOwners)
+                yield break;
+
+            foreach (int slot in _slots.Keys)
+                yield return (ReadIdentity(slot), _readPresence(slot, owner) == _listed);
+
+            var listedVirtual = appContacts.UseVirtualContacts ? new HashSet<int>(_visibleVirtual()) : null;
+            foreach (int id in _virtualContacts.Keys)
+                yield return (ReadIdentity(id), listedVirtual?.Contains(id) == true);
         }
 
         internal int Resolve(Shortcut shortcut)
@@ -323,6 +336,9 @@ namespace iFruitAppLab
             }
             return IsListed(match) ? match : -1;
         }
+
+        private static Shortcut ReadIdentity(int contact) =>
+            new Shortcut(appContacts.GetContactName(contact), appContacts.GetContactIcon(contact));
 
         internal bool TryCall(int contact)
         {
