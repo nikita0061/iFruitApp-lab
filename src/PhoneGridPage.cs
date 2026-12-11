@@ -33,6 +33,7 @@ namespace iFruitAppLab
         private readonly JailbreakPhonebook _phone;
         private readonly IReadOnlyList<Shortcut> _shortcuts;
         private readonly LabSettings _settings;
+        private readonly PhoneGridPortraits _portraits;
         private int _movie;
         private int _selected;
 
@@ -41,12 +42,16 @@ namespace iFruitAppLab
             _phone = phone;
             _shortcuts = shortcuts;
             _settings = settings;
+            if (settings.EnableGridPortraits)
+                _portraits = new PhoneGridPortraits(PageSize, Columns);
         }
 
         internal bool IsOpen => _movie != 0;
 
         internal bool TryOpen(int movie)
         {
+            _portraits?.CaptureTarget();
+            _phone.EnterShortcutPage();
             _movie = movie;
             _selected = 0;
             return DrawPage();
@@ -113,6 +118,8 @@ namespace iFruitAppLab
                 returnToHome = !DrawPage();
             else if (next != first + cell)
                 returnToHome = !ShowSelection();
+            if (!returnToHome)
+                _portraits?.Draw();
             return null;
         }
 
@@ -123,6 +130,7 @@ namespace iFruitAppLab
 
             int movie = _movie;
             _movie = 0;
+            _portraits?.Close();
             if (_phone.Movie != movie || !ClearTiles(movie))
                 return false;
 
@@ -153,7 +161,10 @@ namespace iFruitAppLab
                 if (!SetTile(_movie, cell, tile))
                     return false;
             }
-            return ShowSelection();
+            if (!ShowSelection())
+                return false;
+            _portraits?.SetPage(_shortcuts, first, count);
+            return true;
         }
 
         private bool ShowSelection()

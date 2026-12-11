@@ -168,10 +168,10 @@ namespace iFruitAppLab
             _trackedHomeMovie = 0;
             _selected = 0;
             _movie = movie;
-            _phone.EnterShortcutPage();
             _showingGrid = openGrid;
             if (!_showingGrid)
             {
+                _phone.EnterShortcutPage();
                 RenderPage();
                 return;
             }
