@@ -18,6 +18,7 @@ namespace iFruitAppLab
         private readonly IReadOnlyList<Shortcut> _shortcuts;
         private readonly LabSettings _settings;
         private readonly PhoneGridPage _grid;
+        private readonly Func<Shortcut, bool> _removePin;
         private readonly Action _refreshEntries;
         private readonly HashSet<string> _requestedPictures = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _waitingForPictures = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -33,16 +34,17 @@ namespace iFruitAppLab
         private int _nextEntriesRefresh;
 
         internal PhoneShortcutPage(JailbreakPhonebook phone, IReadOnlyList<Shortcut> shortcuts, LabSettings settings,
-            Action refreshEntries)
+            Func<Shortcut, bool> removePin, Action refreshEntries)
         {
             _phone = phone;
             _shortcuts = shortcuts;
             _settings = settings;
             _grid = new PhoneGridPage(phone, shortcuts, settings);
+            _removePin = removePin;
             _refreshEntries = refreshEntries;
         }
 
-        internal Shortcut Update(bool hotkeyPressed)
+        internal Shortcut Update(bool hotkeyPressed, bool pinButtonPressed)
         {
             if (_movie == 0)
             {
@@ -59,9 +61,27 @@ namespace iFruitAppLab
             if (!JailbreakPhonebook.AllowsInput())
                 return null;
 
-            if (hotkeyPressed || _phone.BackPressed)
+            bool backPressed = _phone.BackPressed;
+            bool removePressed = pinButtonPressed && !_showingGrid && _shortcuts.Count > 0;
+            if (backPressed || (hotkeyPressed && !removePressed))
             {
                 Close(consumeInput: true);
+                return null;
+            }
+
+            if (removePressed)
+            {
+                if (_removePin(_shortcuts[_selected]))
+                {
+                    if (_shortcuts.Count == 0)
+                    {
+                        Close(consumeInput: true);
+                        return null;
+                    }
+
+                    _selected = Math.Min(_selected, _shortcuts.Count - 1);
+                    RenderPage();
+                }
                 return null;
             }
 

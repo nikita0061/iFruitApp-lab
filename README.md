@@ -21,6 +21,7 @@ Wenn du von v0.1.0 aktualisierst, starte GTA V einmal vollständig neu. Dadurch 
 - Blättere mit **Links/Rechts** oder scrolle mit **Hoch/Runter** beziehungsweise dem Mausrad. Die Seite zeigt bis zu fünf Kontakte mit ihren Bildern und lässt das GTA-Raster für deine normalen Apps frei.
 - Wähle einen Eintrag mit der normalen Bestätigungstaste. Mit **Zurück** kommst du zum GTA-Startbildschirm.
 - Drücke die Anheften-Taste beim selben Kontakt erneut, um die Verknüpfung zu entfernen. Der Kontakt ist weiterhin über die normale Kontaktliste erreichbar.
+- Markiere in der Softkey-Liste **Apps** eine angeheftete Verknüpfung und drücke **R3** (oder die unter `[Controller]` als `PinButton` eingestellte Taste), um sie direkt zu entfernen. Das funktioniert auch nach einer Umbenennung oder Deinstallation der Kontakt-Mod. Mit **Zurück** verlässt du die Liste.
 
 ## Einstellungen
 

@@ -68,7 +68,7 @@ namespace iFruitAppLab
                 _pinKeyWasDown = IsKeyDown(_settings.PinKey);
                 _openAppsKeyWasDown = IsKeyDown(_settings.OpenAppsKey);
                 var entries = _settings.AutoAddModContacts ? _appEntries : _shortcuts;
-                _page = new PhoneShortcutPage(_phonebook, entries, _settings,
+                _page = new PhoneShortcutPage(_phonebook, entries, _settings, RemovePin,
                     _settings.AutoAddModContacts ? RefreshAutomaticApps : null);
             }
 
@@ -79,14 +79,14 @@ namespace iFruitAppLab
             bool pinKeyDown = IsKeyDown(_settings.PinKey);
             bool openAppsKeyDown = IsKeyDown(_settings.OpenAppsKey);
             bool controllerInput = Game.LastInputMethod == InputMethod.GamePad;
-            bool pinPressed = (pinKeyDown && !_pinKeyWasDown) ||
-                (controllerInput && JailbreakPhonebook.ControlPressed((int)_settings.PinButton));
+            bool pinButtonPressed = controllerInput && JailbreakPhonebook.ControlPressed((int)_settings.PinButton);
+            bool pinPressed = (pinKeyDown && !_pinKeyWasDown) || pinButtonPressed;
             bool openAppsPressed = (openAppsKeyDown && !_openAppsKeyWasDown) ||
                 (controllerInput && JailbreakPhonebook.ControlPressed((int)_settings.OpenAppsButton));
             _pinKeyWasDown = pinKeyDown;
             _openAppsKeyWasDown = openAppsKeyDown;
 
-            Shortcut selected = _page.Update(openAppsPressed);
+            Shortcut selected = _page.Update(openAppsPressed, pinButtonPressed);
             if (selected != null)
                 CallShortcut(selected);
 
@@ -183,11 +183,7 @@ namespace iFruitAppLab
             var existing = _shortcuts.Find(entry.Matches);
             if (existing != null)
             {
-                if (TrySave(_shortcuts.Where(shortcut => shortcut != existing)))
-                {
-                    _shortcuts.Remove(existing);
-                    Notify("Verknüpfung entfernt.");
-                }
+                RemovePin(existing);
                 return;
             }
 
@@ -205,6 +201,23 @@ namespace iFruitAppLab
 
             _shortcuts.Add(entry);
             Notify("Verknüpfung gespeichert.");
+        }
+
+        private bool RemovePin(Shortcut entry)
+        {
+            if (!_shortcuts.Contains(entry))
+            {
+                Notify("Dieser Kontakt wird automatisch angezeigt und ist nicht angeheftet.");
+                return false;
+            }
+
+            if (!TrySave(_shortcuts.Where(shortcut => shortcut != entry)))
+                return false;
+
+            _shortcuts.Remove(entry);
+            _appEntries.Remove(entry);
+            Notify("Verknüpfung entfernt.");
+            return true;
         }
 
         private bool TrySave(IEnumerable<Shortcut> shortcuts)
