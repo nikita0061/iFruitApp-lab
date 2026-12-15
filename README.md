@@ -36,7 +36,7 @@ Bearbeite `scripts/iFruitAppLab.ini` und lade danach die Skripte oder das Spiel 
 | `[Phone]` | `UsePhoneSoftKey` | `true` | Linke Bildschirmtaste zum Öffnen und Blättern anzeigen und aktivieren |
 | `[Phone]` | `UseMouseWheel` | `true` | Apps-Seite mit dem Mausrad scrollen |
 | `[Phone]` | `ItemsPerPage` | `5` | 1 bis 5 Kontakte je Seite in der Softkey-Liste |
-| `[Phone]` | `EnableHomeGrid` | `false` | Zusätzliche 3×3-Apps-Seiten rechts vom GTA-Startbildschirm |
+| `[Phone]` | `EnableHomeGrid` | `true` | Zusätzliche 3×3-Apps-Seiten rechts vom GTA-Startbildschirm |
 | `[Phone]` | `EnableGridPortraits` | `true` | Originalbilder der Kontakte auf den Rasterseiten ausprobieren |
 | `[Phone]` | `AutoAddModContacts` | `false` | Verfügbare Mod-Kontakte automatisch als Apps anzeigen |
 
@@ -50,7 +50,9 @@ Die XML speichert deine manuell angehefteten Apps. Löst du eine Anheftung, kann
 
 ### Zusätzliches 3×3-Raster
 
-Setze `EnableHomeGrid=true` und lade die Skripte oder GTA V neu. Markiere auf dem GTA-Startbildschirm eine Kachel in der rechten Spalte und drücke nochmals **Rechts**. Dahinter stehen deine angehefteten Kontakte in eigenen Seiten mit bis zu neun Kacheln. Blättere am Seitenrand mit **Links/Rechts**. Links am Rand der ersten Seite oder mit **Zurück** kommst du zum GTA-Startbildschirm.
+Das Raster ist standardmäßig aktiv. Hefte einen Mod-Kontakt an, markiere dann auf dem GTA-Startbildschirm eine Kachel in der rechten Spalte und drücke nochmals **Rechts**. Dahinter stehen deine angehefteten Kontakte in eigenen Seiten mit bis zu neun Kacheln. Blättere am Seitenrand mit **Links/Rechts**. Links am Rand der ersten Seite oder mit **Zurück** kommst du zum GTA-Startbildschirm.
+
+Mit `EnableHomeGrid=false` kannst du die Rasterseiten abschalten. Wenn du eine ältere INI mit diesem Eintrag behältst, setze ihn auf `true`, um das Raster einzuschalten. Lade danach die Skripte oder GTA V neu.
 
 Das Raster verwendet den vorhandenen Handybildschirm mit dem eingestellten GTA-Hintergrund. Auf den Zusatzseiten bleiben freie Plätze leer. Jede Verknüpfung zeigt ihr Kontaktbild, sobald es geladen ist. Rechteckige Bilder werden mittig quadratisch zugeschnitten. Solange das Bild lädt oder falls es fehlt, zeigt die betreffende Kachel das GTA-Telefonsymbol. Der linke Softkey **Apps** öffnet die Liste mit den Kontaktbildern. Beide Ansichten verwenden dieselben Verknüpfungen.
 
@@ -64,7 +66,7 @@ Für einen einzelnen Kontakt kannst du bei geschlossenem Spiel den zugehörigen 
 
 ## Kompatibilität
 
-Der Prototyp unterstützt Jailbreak-Kontakte einschließlich virtueller Einträge. Beim separat installierten originalen iFruitAddon2 kann er die Kontakte der zuletzt registrierten Telefoninstanz lesen und über deren öffentliche Methode `Call()` aufrufen. Für ältere iFruitAddon2-Versionen oder andere Telefoninstanzen kann diese Schnittstelle fehlen. Zeigt Jailbreak dabei einen Hinweis auf seine eigene Kompatibilitätsschicht, gilt für den Betrieb mit Bob74s Original die Installation oben.
+iFruitApp-lab unterstützt Jailbreak-Kontakte einschließlich virtueller Einträge. Beim separat installierten originalen iFruitAddon2 kann iFruitApp-lab die Kontakte der zuletzt registrierten Telefoninstanz lesen und über deren öffentliche Methode `Call()` aufrufen. Für ältere iFruitAddon2-Versionen oder andere Telefoninstanzen kann diese Schnittstelle fehlen. Zeigt Jailbreak dabei einen Hinweis auf seine eigene Kompatibilitätsschicht, gilt für den Betrieb mit Bob74s Original die Installation oben.
 
 Für die Kontaktbilder verwendet iFruitAppLab dieselbe Ansicht wie das GTA-Telefonbuch. Für den ausgewählten Kontakt und den Anruf greift der Adapter auf Jailbreak-Schnittstellen zu. Referenzstand ist [8cf72f4](https://github.com/sruckstar/iFruitJailbreak/tree/8cf72f486d6a39d39d80c32b5158031cd73c60a1). Ändert ein Update diese Schnittstellen, kann für iFruitAppLab ein Adapter-Update nötig sein. Die Bibliotheken werden aus ihren eigenen Quellen aktualisiert.
 

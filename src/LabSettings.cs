@@ -31,7 +31,7 @@ namespace iFruitAppLab
             OpenAppsButton = ReadControllerButton(ini, "OpenAppsButton");
             UsePhoneSoftKey = ini.GetValue("Phone", "UsePhoneSoftKey", true);
             UseMouseWheel = ini.GetValue("Phone", "UseMouseWheel", true);
-            EnableHomeGrid = ini.GetValue("Phone", "EnableHomeGrid", false);
+            EnableHomeGrid = ini.GetValue("Phone", "EnableHomeGrid", true);
             EnableGridPortraits = ini.GetValue("Phone", "EnableGridPortraits", true);
             AutoAddModContacts = ini.GetValue("Phone", "AutoAddModContacts", false);
             ItemsPerPage = Math.Max(1, Math.Min(MaxItemsPerPage,
