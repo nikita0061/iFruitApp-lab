@@ -228,7 +228,7 @@ namespace iFruitAppLab
             SetSoftKey(movie, 3, true, SoftKey.Back);
         }
 
-        internal void YieldToMission()
+        internal void YieldToGame()
         {
             // Return from our own screen if GTA has not already taken over.
             if (_phone.CanShowShortcutPage && !_phone.HasNativePageKey &&

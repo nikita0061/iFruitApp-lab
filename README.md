@@ -23,6 +23,12 @@ Wenn du von v0.1.0 aktualisierst, starte GTA V einmal vollständig neu. Dadurch 
 - Drücke die Anheften-Taste beim selben Kontakt erneut, um die Verknüpfung zu entfernen. Der Kontakt ist weiterhin über die normale Kontaktliste erreichbar.
 - Markiere in der Softkey-Liste **Apps** eine angeheftete Verknüpfung und drücke **R3** (oder die unter `[Controller]` als `PinButton` eingestellte Taste), um sie direkt zu entfernen. Das funktioniert auch nach einer Umbenennung oder Deinstallation der Kontakt-Mod. Mit **Zurück** verlässt du die Liste.
 
+### Im Spiel ausschalten
+
+Drücke im freien Spiel **F11** oder rufe im normalen Telefonbuch den Kontakt **iFruitApp-lab** an. Beim Ausschalten schließt die Mod ihre Ansicht, entfernt ihren Schaltkontakt und stellt ihre Handy-Aktualisierungen ein. Mit der Ausschalttaste schaltest du sie wieder ein. Die Meldung beim Ausschalten nennt dir die Taste. Der Zustand gilt bis zum nächsten Skript- oder Spielstart. Die gespeicherten Verknüpfungen bleiben erhalten.
+
+Für einen Vergleich bei Cletus schalte die Mod vor dem Missionsstart aus. Andere Mods und die von ihnen verwendeten Handy-Bibliotheken laufen dabei weiter.
+
 ## Einstellungen
 
 Bearbeite `scripts/iFruitAppLab.ini` und lade danach die Skripte oder das Spiel neu.
@@ -31,6 +37,7 @@ Bearbeite `scripts/iFruitAppLab.ini` und lade danach die Skripte oder das Spiel 
 | --- | --- | --- | --- |
 | `[Keyboard]` | `PinKey` | `F10` | Kontakt anheften oder lösen |
 | `[Keyboard]` | `OpenAppsKey` | `F10` | Apps-Seite öffnen oder schließen |
+| `[Keyboard]` | `ToggleModKey` | `F11` | iFruitApp-lab im freien Spiel aus- oder einschalten |
 | `[Controller]` | `PinButton` | `R3` | Kontakt anheften oder lösen |
 | `[Controller]` | `OpenAppsButton` | `R3` | Apps-Seite öffnen oder schließen |
 | `[Phone]` | `UsePhoneSoftKey` | `true` | Linke Bildschirmtaste zum Öffnen und Blättern anzeigen und aktivieren |
@@ -39,6 +46,7 @@ Bearbeite `scripts/iFruitAppLab.ini` und lade danach die Skripte oder das Spiel 
 | `[Phone]` | `EnableHomeGrid` | `true` | Zusätzliche 3×3-Apps-Seiten rechts vom GTA-Startbildschirm |
 | `[Phone]` | `EnableGridPortraits` | `true` | Originalbilder der Kontakte auf den Rasterseiten ausprobieren |
 | `[Phone]` | `AutoAddModContacts` | `false` | Verfügbare Mod-Kontakte automatisch als Apps anzeigen |
+| `[Phone]` | `EnableToggleContact` | `true` | Kontakt zum Ausschalten anzeigen, wenn eine `ToggleModKey`-Taste gesetzt ist |
 
 Für den Controller stehen `R3`, `L3`, `X`, `Y`, `LB`, `RB`, `LT` und `RT` zur Wahl. `None` deaktiviert eine einzelne Belegung. Ein vorhandener `[Controls]`-Eintrag mit `PinKey` gilt als Standard für beide Tastaturfunktionen, bis du sie unter `[Keyboard]` separat festlegst.
 

@@ -23,6 +23,8 @@ namespace iFruitAppLab
         private bool _openAppsKeyWasDown;
         private bool _canSave;
         private bool _pausedForMission;
+        private bool _enabled = true;
+        private bool _toggleKeyWasDown;
 
         public ContactApps()
         {
@@ -39,11 +41,25 @@ namespace iFruitAppLab
                 return;
             }
 
-            if (Game.IsMissionActive)
+            bool toggleKeyDown = IsKeyDown(_settings.ToggleModKey);
+            bool togglePressed = toggleKeyDown && !_toggleKeyWasDown;
+            _toggleKeyWasDown = toggleKeyDown;
+
+            bool missionActive = Game.IsMissionActive;
+            if (togglePressed && !missionActive)
+            {
+                SetEnabled(!_enabled);
+                return;
+            }
+
+            if (!_enabled)
+                return;
+
+            if (missionActive)
             {
                 if (!_pausedForMission)
                 {
-                    _page?.YieldToMission();
+                    _page?.YieldToGame();
                     _phonebook?.CancelSelection();
                     _pausedForMission = true;
                 }
@@ -91,7 +107,15 @@ namespace iFruitAppLab
                     _settings.AutoAddModContacts ? RefreshAutomaticApps : null);
             }
 
+            if (_settings.EnableToggleContact)
+                _phonebook.TryRegisterToggleContact();
+
             _phonebook.Update();
+            if (_phonebook.ToggleContactAnswered())
+            {
+                SetEnabled(false);
+                return;
+            }
             if (_phonebook.TakeSelection(out int row))
                 ToggleContactAtRow(row);
 
@@ -114,6 +138,24 @@ namespace iFruitAppLab
         }
 
         private static bool IsKeyDown(Keys key) => key != Keys.None && Game.IsKeyPressed(key);
+
+        private void SetEnabled(bool enabled)
+        {
+            _enabled = enabled;
+            if (enabled)
+            {
+                _pinKeyWasDown = IsKeyDown(_settings.PinKey);
+                _openAppsKeyWasDown = IsKeyDown(_settings.OpenAppsKey);
+                Notify("Eingeschaltet.");
+                return;
+            }
+
+            _page?.YieldToGame();
+            _phonebook?.CancelSelection();
+            _phonebook?.Stop();
+            _phonebook?.RemoveToggleContact();
+            Notify($"Ausgeschaltet. Mit {_settings.ToggleModKey} wieder einschalten.");
+        }
 
         private void RefreshAutomaticApps()
         {
@@ -266,17 +308,19 @@ namespace iFruitAppLab
 
         private void OnAbort(object sender, EventArgs e)
         {
-            if (_phonebook == null)
+            if (!_enabled || _phonebook == null)
                 return;
 
             if (Game.IsMissionActive)
             {
-                _page?.YieldToMission();
+                _page?.YieldToGame();
+                _phonebook.RemoveToggleContact(duringMission: true);
                 return;
             }
 
             _page?.Close();
             _phonebook.Stop();
+            _phonebook.RemoveToggleContact();
         }
     }
 }

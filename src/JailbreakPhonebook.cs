@@ -77,6 +77,8 @@ namespace iFruitAppLab
         private int _queryMovie;
         private int _shortcutContact = -1;
         private int _shortcutCallee = -1;
+        private int _toggleContact = -1;
+        private bool _toggleContactAttempted;
 
         internal JailbreakPhonebook()
         {
@@ -314,11 +316,17 @@ namespace iFruitAppLab
                 yield break;
 
             foreach (int slot in _slots.Keys)
-                yield return (ReadIdentity(slot), _readPresence(slot, owner) == _listed);
+            {
+                if (slot != _toggleContact)
+                    yield return (ReadIdentity(slot), _readPresence(slot, owner) == _listed);
+            }
 
             var listedVirtual = appContacts.UseVirtualContacts ? new HashSet<int>(_visibleVirtual()) : null;
             foreach (int id in _virtualContacts.Keys)
-                yield return (ReadIdentity(id), listedVirtual?.Contains(id) == true);
+            {
+                if (id != _toggleContact)
+                    yield return (ReadIdentity(id), listedVirtual?.Contains(id) == true);
+            }
         }
 
         internal int Resolve(Shortcut shortcut)
@@ -328,7 +336,7 @@ namespace iFruitAppLab
             {
                 foreach (int contact in registry.Keys)
                 {
-                    if (appContacts.GetContactName(contact) != shortcut.Name ||
+                    if (contact == _toggleContact || appContacts.GetContactName(contact) != shortcut.Name ||
                         appContacts.GetContactIcon(contact) != shortcut.Icon)
                         continue;
 
@@ -342,6 +350,45 @@ namespace iFruitAppLab
 
         private static Shortcut ReadIdentity(int contact) =>
             new Shortcut(appContacts.GetContactName(contact), appContacts.GetContactIcon(contact));
+
+        internal void TryRegisterToggleContact()
+        {
+            if (_toggleContactAttempted || !IsHome || !CanShowShortcutPage || HasNativeApp)
+                return;
+
+            _toggleContactAttempted = true;
+            try
+            {
+                _toggleContact = appContacts.AddContact("iFruitApp-lab", ContactIcon.SocialClub);
+            }
+            catch (InvalidOperationException)
+            {
+                // A full Jailbreak contact pool still leaves the keyboard switch available.
+                return;
+            }
+            appContacts.SetDialTimeout(_toggleContact, 0);
+        }
+
+        internal bool ToggleContactAnswered() => _toggleContact >= 0 && appContacts.JustConnected(_toggleContact);
+
+        internal void RemoveToggleContact(bool duringMission = false)
+        {
+            _toggleContactAttempted = false;
+            if (_toggleContact < 0)
+                return;
+
+            if (_activeCall() == _toggleContact)
+            {
+                // Removing an active contact also changes the phone's call state.
+                if (duringMission)
+                    return;
+                if (Read(_phoneState) == _inCallState && NormalPhoneMode())
+                    appContacts.EndCall();
+            }
+
+            appContacts.RemoveContact(_toggleContact);
+            _toggleContact = -1;
+        }
 
         internal bool TryCall(int contact)
         {
@@ -428,7 +475,7 @@ namespace iFruitAppLab
         private bool IsListed(int contact)
         {
             int owner = Read(_phoneOwner);
-            if (owner < 0 || owner >= _maxOwners)
+            if (contact == _toggleContact || owner < 0 || owner >= _maxOwners)
                 return false;
             if (appContacts.IsVirtualContact(contact))
                 return appContacts.UseVirtualContacts && _visibleVirtual().Contains(contact);

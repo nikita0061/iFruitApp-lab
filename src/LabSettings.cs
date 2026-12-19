@@ -27,6 +27,12 @@ namespace iFruitAppLab
             var legacyPinKey = ini.GetValue("Controls", "PinKey", Keys.F10);
             PinKey = ini.GetValue("Keyboard", "PinKey", legacyPinKey);
             OpenAppsKey = ini.GetValue("Keyboard", "OpenAppsKey", PinKey);
+            Keys defaultToggleKey = Keys.F11;
+            if (defaultToggleKey == PinKey || defaultToggleKey == OpenAppsKey)
+                defaultToggleKey = Keys.F12;
+            if (defaultToggleKey == PinKey || defaultToggleKey == OpenAppsKey)
+                defaultToggleKey = Keys.F9;
+            ToggleModKey = ini.GetValue("Keyboard", "ToggleModKey", defaultToggleKey);
             PinButton = ReadControllerButton(ini, "PinButton");
             OpenAppsButton = ReadControllerButton(ini, "OpenAppsButton");
             UsePhoneSoftKey = ini.GetValue("Phone", "UsePhoneSoftKey", true);
@@ -34,12 +40,14 @@ namespace iFruitAppLab
             EnableHomeGrid = ini.GetValue("Phone", "EnableHomeGrid", true);
             EnableGridPortraits = ini.GetValue("Phone", "EnableGridPortraits", true);
             AutoAddModContacts = ini.GetValue("Phone", "AutoAddModContacts", false);
+            EnableToggleContact = ToggleModKey != Keys.None && ini.GetValue("Phone", "EnableToggleContact", true);
             ItemsPerPage = Math.Max(1, Math.Min(MaxItemsPerPage,
                 ini.GetValue("Phone", "ItemsPerPage", MaxItemsPerPage)));
         }
 
         internal Keys PinKey { get; }
         internal Keys OpenAppsKey { get; }
+        internal Keys ToggleModKey { get; }
         internal ControllerButton PinButton { get; }
         internal ControllerButton OpenAppsButton { get; }
         internal bool UsePhoneSoftKey { get; }
@@ -47,6 +55,7 @@ namespace iFruitAppLab
         internal bool EnableHomeGrid { get; }
         internal bool EnableGridPortraits { get; }
         internal bool AutoAddModContacts { get; }
+        internal bool EnableToggleContact { get; }
         internal int ItemsPerPage { get; }
 
         private static ControllerButton ReadControllerButton(ScriptSettings ini, string key)
