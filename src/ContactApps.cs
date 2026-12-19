@@ -22,6 +22,7 @@ namespace iFruitAppLab
         private bool _pinKeyWasDown;
         private bool _openAppsKeyWasDown;
         private bool _canSave;
+        private bool _pausedForMission;
 
         public ContactApps()
         {
@@ -36,6 +37,24 @@ namespace iFruitAppLab
             {
                 _page?.Close();
                 return;
+            }
+
+            if (Game.IsMissionActive)
+            {
+                if (!_pausedForMission)
+                {
+                    _page?.YieldToMission();
+                    _phonebook?.CancelSelection();
+                    _pausedForMission = true;
+                }
+                return;
+            }
+
+            if (_pausedForMission)
+            {
+                _pinKeyWasDown = IsKeyDown(_settings.PinKey);
+                _openAppsKeyWasDown = IsKeyDown(_settings.OpenAppsKey);
+                _pausedForMission = false;
             }
 
             if (_phonebook == null)
@@ -249,6 +268,12 @@ namespace iFruitAppLab
         {
             if (_phonebook == null)
                 return;
+
+            if (Game.IsMissionActive)
+            {
+                _page?.YieldToMission();
+                return;
+            }
 
             _page?.Close();
             _phonebook.Stop();

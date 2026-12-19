@@ -66,6 +66,8 @@ Für einen einzelnen Kontakt kannst du bei geschlossenem Spiel den zugehörigen 
 
 ## Kompatibilität
 
+Während GTA V eine Mission als aktiv meldet, pausiert iFruitApp-lab. Nach der Mission sind die Apps-Liste, das Raster und die Anheften-Taste wieder verfügbar.
+
 iFruitApp-lab unterstützt Jailbreak-Kontakte einschließlich virtueller Einträge. Beim separat installierten originalen iFruitAddon2 kann iFruitApp-lab die Kontakte der zuletzt registrierten Telefoninstanz lesen und über deren öffentliche Methode `Call()` aufrufen. Für ältere iFruitAddon2-Versionen oder andere Telefoninstanzen kann diese Schnittstelle fehlen. Zeigt Jailbreak dabei einen Hinweis auf seine eigene Kompatibilitätsschicht, gilt für den Betrieb mit Bob74s Original die Installation oben.
 
 Für die Kontaktbilder verwendet iFruitAppLab dieselbe Ansicht wie das GTA-Telefonbuch. Für den ausgewählten Kontakt und den Anruf greift der Adapter auf Jailbreak-Schnittstellen zu. Referenzstand ist [8cf72f4](https://github.com/sruckstar/iFruitJailbreak/tree/8cf72f486d6a39d39d80c32b5158031cd73c60a1). Ändert ein Update diese Schnittstellen, kann für iFruitAppLab ein Adapter-Update nötig sein. Die Bibliotheken werden aus ihren eigenen Quellen aktualisiert.

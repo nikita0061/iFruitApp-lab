@@ -130,9 +130,7 @@ namespace iFruitAppLab
                 return true;
 
             int movie = _movie;
-            _movie = 0;
-            _portraitCells = 0;
-            _portraits?.Close();
+            Release();
             if (_phone.Movie != movie)
                 return false;
 
@@ -148,6 +146,13 @@ namespace iFruitAppLab
                     return false;
             }
             return true;
+        }
+
+        internal void Release()
+        {
+            _movie = 0;
+            _portraitCells = 0;
+            _portraits?.Close();
         }
 
         private bool PaintPage(bool pageChanged, bool selectionChanged)

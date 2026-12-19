@@ -228,6 +228,21 @@ namespace iFruitAppLab
             SetSoftKey(movie, 3, true, SoftKey.Back);
         }
 
+        internal void YieldToMission()
+        {
+            // Return from our own screen if GTA has not already taken over.
+            if (_phone.CanShowShortcutPage && !_phone.HasNativePageKey &&
+                !_phone.HasNativeApp && !_phone.HasNativeContacts &&
+                (_phone.IsHome || (_phone.IsShortcutPage && _movie != 0 && _phone.Movie == _movie)))
+            {
+                Close();
+                return;
+            }
+
+            _grid.Release();
+            ResetPage();
+        }
+
         internal void Close(bool consumeInput = false)
         {
             bool wasGrid = _grid.IsOpen;
@@ -254,10 +269,16 @@ namespace iFruitAppLab
                 else
                     _phone.PutPhoneAway();
             }
+            HideHomeKey();
+            ResetPage();
+        }
+
+        private void ResetPage()
+        {
             _movie = 0;
+            _homeKeyMovie = 0;
             _trackedHomeMovie = 0;
             _showingGrid = false;
-            HideHomeKey();
             ReleasePictures();
             _waitingForPictures.Clear();
         }

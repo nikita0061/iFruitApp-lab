@@ -134,7 +134,8 @@ namespace iFruitAppLab
                 ?? throw new MissingMemberException(typeof(appContacts).FullName, "ActiveCallSlot");
         }
 
-        internal bool IsBrowsing => Read(_phoneState) == _contactListState && NormalPhoneMode() &&
+        internal bool IsBrowsing => Read(_phoneState) == _contactListState && NormalPhoneMode() && HasNativeContacts;
+        internal bool HasNativeContacts =>
             Function.Call<int>(Hash.GET_NUMBER_OF_THREADS_RUNNING_THE_SCRIPT_WITH_THIS_HASH, _contactsScript) > 0;
 
         internal int Movie => Read(_movie);
@@ -294,6 +295,8 @@ namespace iFruitAppLab
             _query = 0;
             return row >= 0;
         }
+
+        internal void CancelSelection() => _query = 0;
 
         internal Shortcut AtRow(int row)
         {
